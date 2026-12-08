@@ -30,4 +30,9 @@ else
 	/sbin/swapon /dev/zram0 2>/dev/null || true
 fi
 
+# With zram as primary swap, let the kernel use it aggressively: a page swapped
+# out here costs compressed RAM, not eMMC wear.  Leave it at 60 and cold pages
+# stay in RAM, which defeats the point of having zram at all.
+echo 100 > /proc/sys/vm/swappiness
+
 cat /proc/swaps
