@@ -107,6 +107,12 @@ jobs:
           echo "=== vendor, from the running kernel"
           echo "request_queue object_size = 1896   (/sys/kernel/slab/request_queue/object_size)"
 
+      - name: Build zsmalloc probe module
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          make -C linux-4.9.38 O="$PWD/out" M="$PWD/probe" \
+            HOSTCFLAGS="-fcommon" modules
+
       - name: Collect
         run: |
           set -e
@@ -114,6 +120,7 @@ jobs:
           cp out/drivers/block/zram/zram.ko dist/
           cp out/mm/zsmalloc.ko dist/
           cp out/crypto/lzo.ko dist/
+          cp probe/zsprobe.ko dist/
           cp out/Module.symvers dist/Module.symvers
           for f in dist/*.ko; do
             echo "--- $f"
