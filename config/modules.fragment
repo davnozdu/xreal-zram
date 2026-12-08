@@ -44,6 +44,9 @@ CONFIG_SND_ALOOP=m
 # --- отладка: логи паник/консоли переживают ребут вотчдогом (ramoops@0x26200000 уже в DT)
 CONFIG_PSTORE=m
 CONFIG_PSTORE_RAM=m
+# zlib в ядре очков нет; LZO_COMPRESS/DECOMPRESS вендор держит =y
+# CONFIG_PSTORE_ZLIB_COMPRESS is not set
+CONFIG_PSTORE_LZO_COMPRESS=y
 CONFIG_PSTORE_CONSOLE=y
 CONFIG_PSTORE_PMSG=y
 CONFIG_USB_MON=m
