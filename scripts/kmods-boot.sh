@@ -26,5 +26,10 @@ mkdir -p /sys/fs/pstore; grep -q " /sys/fs/pstore " /proc/mounts || mount -t pst
 KM=$K sh $K/zram-on.sh 256M
 # measured +5..13 % sequential eMMC reads (players, file portal)
 echo 512 > /sys/block/mmcblk0/queue/read_ahead_kb
+# USB gadget (dwc2) interrupt: vendor initcore writes /proc/irq/223 - a stale
+# number, the controller is on 225 and stays on CPU0 with the rest of the system.
+# CPU2 for the IRQ + RPS on CPU3: glasses->host TCP 193 -> 220 Mbit/s at 504 MHz.
+for i in $(awk -F: '/8080000.usb/{print $1}' /proc/interrupts); do echo 4 > /proc/irq/$i/smp_affinity; done
+for q in /sys/class/net/usb*/queues/rx-*/rps_cpus; do echo 8 > $q; done
 sleep 5; rm -f $K/.booting; sync
 echo "ok"
