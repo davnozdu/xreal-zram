@@ -95,7 +95,7 @@ jobs:
       - name: ABI gate (compile-time offsets vs vendor modules) + probes
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          echo 'obj-m := abigate.o tprobe.o tlayout.o' > probe/Makefile
+          echo 'obj-m := abigate.o tlayout.o' > probe/Makefile
           make -C linux-$KVER O="$PWD/out" M="$PWD/probe" HOSTCFLAGS="-fcommon" modules
 
       - name: WireGuard (wireguard-linux-compat, out of tree)
@@ -134,7 +134,7 @@ jobs:
           set -e
           mkdir -p dist/kmods dist/bin dist/scripts
           find out -name '*.ko' -exec cp {} dist/kmods/ \;
-          cp probe/abigate.ko probe/tprobe.ko dist/kmods/
+          cp probe/abigate.ko probe/tlayout.ko dist/kmods/
           cp wireguard-linux-compat-*/src/wireguard.ko dist/kmods/
           cp v4l2loopback-*/v4l2loopback.ko dist/kmods/ 2>/dev/null || echo 'no v4l2loopback'
           for f in dist/kmods/*.ko; do aarch64-linux-strip --strip-debug "$f"; done

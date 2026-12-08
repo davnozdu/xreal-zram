@@ -1,1 +1,1 @@
-obj-m := abigate.o tprobe.o zsprobe.o
+obj-m := abigate.o tlayout.o
