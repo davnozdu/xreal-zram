@@ -21,8 +21,9 @@ DPMODE=/sys/class/typec/port0-partner/port0-partner.0/mode1/active
 exec >>"$LOG" 2>&1
 echo "=== $(date) usb3-try start (uptime $(cut -d' ' -f1 /proc/uptime))"
 
-if [ -f "$DPMODE" ] && grep -q yes "$DPMODE"; then
-	echo "DP alt mode active -> abort, nothing changed"
+# FORCE=1 skips the DP check: for hosts that never use DP (data-only mode).
+if [ -z "$FORCE" ] && [ -f "$DPMODE" ] && grep -q yes "$DPMODE"; then
+	echo "DP alt mode active -> abort, nothing changed (FORCE=1 to override)"
 	exit 1
 fi
 [ -d "$G" ] || { echo "no gadget g0 -> abort"; exit 1; }
