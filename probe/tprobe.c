@@ -8,6 +8,8 @@
 #include <linux/init.h>
 #include <linux/string.h>
 #include <linux/uaccess.h>
+#include <linux/sched.h>
+#include <linux/stddef.h>
 
 #define MAXW 32
 #define SCAN (16 * 1024)
@@ -56,6 +58,17 @@ static int __init tp_init(void)
 
 	memset(comm, 0, sizeof(comm));
 	pr_info("tprobe: sp_el0=%016lx\n", sp);
+	pr_info("tprobe: OUR layout: sizeof(task_struct)=%zu comm=%zu pid=%zu "
+		"tgid=%zu stack=%zu flags=%zu pfd=%zu ti_task=%zu ti_flags=%zu\n",
+		sizeof(struct task_struct),
+		offsetof(struct task_struct, comm),
+		offsetof(struct task_struct, pid),
+		offsetof(struct task_struct, tgid),
+		offsetof(struct task_struct, stack),
+		offsetof(struct task_struct, flags),
+		offsetof(struct task_struct, pagefault_disabled),
+		offsetof(struct thread_info, task),
+		offsetof(struct thread_info, flags));
 
 	if (probe_kernel_read(w, (void *)sp, sizeof(w))) {
 		pr_info("tprobe: cannot read sp_el0 target\n");
