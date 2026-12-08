@@ -104,8 +104,18 @@ static int pair_scan(struct device *dev)
 			/* also report a lone vdo value, it tells us the struct is
 			 * further away than the svid pair search assumes */
 			if (!rd(a, &lone, sizeof(lone)) && lone == OLD_VDO) {
+				int k;
+
 				pr_info("altdev: vdo alone dev%+d at %px\n",
 					dir ? (int)i : -(int)i, (void *)a);
+				for (k = -4; k < 8; k++) {
+					u32 w[2];
+
+					if (rd(a + k * 8, w, sizeof(w)))
+						break;
+					pr_info("altdev:    %+5d %08x %08x\n",
+						k * 8, w[0], w[1]);
+				}
 				if (++found >= MAX_PAIRS)
 					return found;
 			}
