@@ -1,6 +1,6 @@
 /*
  * altvdo: locate the DisplayPort alt-mode VDO that the glasses advertise to the
- * host, inside the driver's parsed struct in RAM, and optionally rewrite it.
+ * host, and optionally rewrite it.
  *
  * Why: the host picks the pin assignment from the VDO we answer Discover Modes
  * with.  DT says 0x0405 (pin assignment C, 4 DP lanes) and that value is copied
@@ -9,19 +9,18 @@
  * signature unknown) and every "graceful" teardown of the live DP link
  * (unbind, mode1/active=no, Attention/USB-config-request) reboots the glasses.
  *
- *   insmod altvdo.ko                        report only: validated candidates
- *   insmod altvdo.ko do_write=1 idx=0       rewrite candidate 0 with new_vdo
- *   insmod altvdo.ko do_write=1 idx=0 new_vdo=0x00000c05
+ * Method (deterministic, no pattern guessing on the VDO itself):
+ *   1. find the typec altmode device name string ("port0-partner.0") in RAM;
+ *   2. find kernel pointers to it - that is dev.kobj.name inside struct device,
+ *      i.e. inside the altmode object that the sysfs "vdo" attribute reads;
+ *   3. dump the object around each pointer so the vdo field can be identified.
  *
- * Nothing is persistent: a reboot restores the DT value.  The effect is
- * verifiable without trusting this module at all:
+ *   insmod altvdo.ko                     report only, never writes
+ *   insmod altvdo.ko do_write=1 addr=0x... new_vdo=0x00000c05
+ *
+ * The write is a single u32 at an address taken from the dump above, and its
+ * effect is verifiable without trusting this module:
  *   cat /sys/bus/typec/devices/port0-partner.0/vdo
- *
- * Candidate checks (all must hold, otherwise the module will not write):
- *   1. u32 == old_vdo, 4-byte aligned;
- *   2. u16 == 0xff01 (DisplayPort SVID) within +/-64 bytes;
- *   3. a kernel pointer within +/-320 bytes that resolves to a string starting
- *      with "port0-partner" (the typec altmode device name).
  */
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -35,160 +34,129 @@ static unsigned long phys_size = 0x13000000UL;	/* 0x20000000..0x33000000 (304 MB
 module_param(phys_base, ulong, 0444);
 module_param(phys_size, ulong, 0444);
 
-static u32 old_vdo = 0x00000405;
+static char needle[24] = "port0-partner";
+module_param_string(needle, needle, sizeof(needle), 0444);
+
+static unsigned long w_addr;
 static u32 new_vdo = 0x00000c05;
 static int do_write;
-static int idx = -1;
-module_param(old_vdo, uint, 0444);
+module_param(w_addr, ulong, 0444);
 module_param(new_vdo, uint, 0444);
 module_param(do_write, int, 0444);
-module_param(idx, int, 0444);
 
 #define PAGE_SZ		4096
-#define MAX_CAND	16
+#define MAX_STR		8
+#define MAX_HIT		8
 #define KPTR_MASK	0xffffff0000000000ULL
 
 static u8 page[PAGE_SZ] __aligned(8);
-static unsigned long cand_addr[MAX_CAND];
-static int ncand;
+static unsigned long str_va[MAX_STR];
+static int nstr;
 
 static bool kernel_ptr(u64 v)
 {
 	return (v & KPTR_MASK) == KPTR_MASK;
 }
 
-/* does ptr point at a string that starts with the typec altmode device name? */
-static bool name_at(u64 ptr)
+static void dump(const u8 *p, size_t len, size_t pos, const char *tag)
 {
-	char buf[32];
-
-	if (!kernel_ptr(ptr))
-		return false;
-	memset(buf, 0, sizeof(buf));
-	if (probe_kernel_read(buf, (void *)ptr, sizeof(buf) - 1))
-		return false;
-	return !strncmp(buf, "port0-partner", 13);
-}
-
-static void dump(const u8 *p, size_t len, size_t pos)
-{
-	size_t start = pos > 96 ? pos - 96 : 0;
-	size_t end = pos + 96 < len ? pos + 96 : len;
+	size_t start = pos > 192 ? pos - 192 : 0;
+	size_t end = pos + 192 < len ? pos + 192 : len;
 	size_t i;
 
+	pr_info("altvdo: --- %s around %zu\n", tag, pos);
 	for (i = start; i + 16 <= end; i += 16)
-		pr_info("altvdo:   %s%04zx: %02x %02x %02x %02x %02x %02x %02x %02x  %02x %02x %02x %02x %02x %02x %02x %02x\n",
-			i + 16 > pos && i <= pos ? ">" : " ",
-			i, p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], p[i + 6], p[i + 7],
+		pr_info("altvdo: %s%04zx: %02x %02x %02x %02x %02x %02x %02x %02x  %02x %02x %02x %02x %02x %02x %02x %02x\n",
+			(i <= pos && pos < i + 16) ? ">" : " ", i,
+			p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], p[i + 6], p[i + 7],
 			p[i + 8], p[i + 9], p[i + 10], p[i + 11], p[i + 12], p[i + 13], p[i + 14], p[i + 15]);
 }
 
-/* full validation of one candidate inside the page buffer */
-static bool validate(const u8 *p, size_t len, size_t pos, unsigned long addr)
-{
-	size_t lo, hi, i, svid_at = 0, ptr_at = 0;
-	bool svid = false, ptr = false;
-
-	lo = pos > 320 ? pos - 320 : 0;
-	hi = pos + 320 < len ? pos + 320 : len;
-
-	for (i = lo; i + 2 <= hi; i += 2) {
-		u16 v = p[i] | (p[i + 1] << 8);
-
-		if (v != 0xff01)
-			continue;
-		if (i + 2 > pos && i < pos + 4)
-			continue;	/* the vdo itself, not the svid */
-		if ((i > pos ? i - pos : pos - i) > 64)
-			continue;
-		svid = true;
-		svid_at = i;
-		break;
-	}
-	if (!svid)
-		return false;
-
-	for (i = lo; i + 8 <= hi; i += 8) {
-		u64 v = 0;
-		int k;
-
-		for (k = 7; k >= 0; k--)
-			v = (v << 8) | p[i + k];
-		if (name_at(v)) {
-			ptr = true;
-			ptr_at = i;
-			break;
-		}
-	}
-	if (!ptr)
-		return false;
-
-	pr_info("altvdo:   checks passed at %016lx: svid at %+ld, name-ptr at %+ld\n",
-		addr, (long)svid_at - (long)pos, (long)ptr_at - (long)pos);
-	return true;
-}
-
-static void scan(void)
+/* pass 1: where does the device name string live */
+static void find_strings(void)
 {
 	unsigned long off;
+	size_t nlen = strlen(needle);
 
-	ncand = 0;
-	for (off = 0; off + PAGE_SZ <= phys_size && ncand < MAX_CAND; off += PAGE_SZ) {
-		void *va = __va(phys_base + off);
+	nstr = 0;
+	for (off = 0; off + PAGE_SZ <= phys_size && nstr < MAX_STR; off += PAGE_SZ) {
 		size_t pos;
 
-		if (probe_kernel_read(page, va, PAGE_SZ))
+		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
 			continue;
-		for (pos = 0; pos + 4 <= PAGE_SZ; pos += 4) {
-			u32 v = page[pos] | (page[pos + 1] << 8) |
-				(page[pos + 2] << 16) | ((u32)page[pos + 3] << 24);
-
-			if (v != old_vdo)
+		for (pos = 0; pos + nlen <= PAGE_SZ; pos += 1) {
+			if (memcmp(page + pos, needle, nlen))
 				continue;
-			if (!validate(page, PAGE_SZ, pos, phys_base + off + pos)) {
-				pr_info("altvdo: %016lx value %08x but no svid/name nearby\n",
-					phys_base + off + pos, v);
-				continue;
-			}
-			cand_addr[ncand] = phys_base + off + pos;
-			pr_info("altvdo: [%d] %016lx validated\n", ncand, cand_addr[ncand]);
-			dump(page, PAGE_SZ, pos);
-			ncand++;
-			if (ncand >= MAX_CAND)
+			str_va[nstr] = (unsigned long)__va(phys_base + off + pos);
+			pr_info("altvdo: string \"%s\" at phys %08lx va %016lx\n",
+				needle, phys_base + off + pos, str_va[nstr]);
+			nstr++;
+			if (nstr >= MAX_STR)
 				break;
 		}
 	}
-	pr_info("altvdo: scan done, %d candidate(s) in %08lx..%08lx\n",
-		ncand, phys_base, phys_base + phys_size);
+	pr_info("altvdo: pass 1 done, %d string(s)\n", nstr);
+}
+
+/* pass 2: who points at it (dev.kobj.name), i.e. the altmode object */
+static void find_pointers(void)
+{
+	unsigned long off;
+	int hits = 0;
+
+	if (!nstr)
+		return;
+
+	for (off = 0; off + PAGE_SZ <= phys_size && hits < MAX_HIT; off += PAGE_SZ) {
+		int s;
+		size_t pos;
+
+		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
+			continue;
+		for (s = 0; s < nstr; s++) {
+			for (pos = 0; pos + 8 <= PAGE_SZ; pos += 8) {
+				u64 v = 0;
+				int k;
+
+				for (k = 7; k >= 0; k--)
+					v = (v << 8) | page[pos + k];
+				if (v != (u64)str_va[s])
+					continue;
+				pr_info("altvdo: [%d] pointer to string at phys %08lx (va %016lx)\n",
+					hits, phys_base + off + pos, __va(phys_base + off + pos));
+				dump(page, PAGE_SZ, pos, "object");
+				if (++hits >= MAX_HIT)
+					break;
+			}
+			if (hits >= MAX_HIT)
+				break;
+		}
+	}
+	pr_info("altvdo: pass 2 done, %d pointer(s)\n", hits > MAX_HIT ? MAX_HIT : hits);
 }
 
 static int __init altvdo_init(void)
 {
-	pr_info("altvdo: scan %08lx..%08lx old_vdo=%08x new_vdo=%08x do_write=%d idx=%d\n",
-		phys_base, phys_base + phys_size, old_vdo, new_vdo, do_write, idx);
+	pr_info("altvdo: scan %08lx..%08lx needle=\"%s\" do_write=%d\n",
+		phys_base, phys_base + phys_size, needle, do_write);
 
-	scan();
+	find_strings();
+	find_pointers();
 
-	if (!do_write || idx < 0 || idx >= ncand)
-		return -EAGAIN;		/* report only; the module never stays */
-
-	{
-		unsigned long addr = cand_addr[idx];
+	if (do_write && w_addr) {
 		u32 cur = 0;
-		void *va = __va(addr);
+		void *va = __va(w_addr);
 		int r;
 
-		if (probe_kernel_read(&cur, va, sizeof(cur)) || cur != old_vdo) {
-			pr_err("altvdo: [%d] %016lx is now %08x, refusing to write\n",
-				idx, addr, cur);
+		if (probe_kernel_read(&cur, va, sizeof(cur))) {
+			pr_err("altvdo: cannot read %08lx\n", w_addr);
 			return -EAGAIN;
 		}
 		r = probe_kernel_write(va, &new_vdo, sizeof(new_vdo));
-		pr_info("altvdo: [%d] %016lx %08x -> %08x write rc=%d\n",
-			idx, addr, cur, new_vdo, r);
-		pr_info("altvdo: verify with: cat /sys/bus/typec/devices/port0-partner.0/vdo\n");
+		pr_info("altvdo: write %08lx: %08x -> %08x rc=%d\n", w_addr, cur, new_vdo, r);
+		pr_info("altvdo: verify: cat /sys/bus/typec/devices/port0-partner.0/vdo\n");
 	}
-	return -EAGAIN;
+	return -EAGAIN;		/* report only, the module never stays loaded */
 }
 
 static void __exit altvdo_exit(void)
