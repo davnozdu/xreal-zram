@@ -83,9 +83,9 @@ jobs:
       - name: Layout probe for the device (read-only, load-and-refuse)
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          mkdir -p tl && cp probe/tlayout.c probe/usb3en.c probe/dpattn.c tl/ && echo 'obj-m := tlayout.o usb3en.o dpattn.o' > tl/Makefile
+          mkdir -p tl && cp probe/tlayout.c probe/usb3en.c probe/dpattn.c probe/altvdo.c tl/ && echo 'obj-m := tlayout.o usb3en.o dpattn.o altvdo.o' > tl/Makefile
           make -C linux-$KVER O="$PWD/out" M="$PWD/tl" modules >/dev/null
-          mkdir -p dist/kmods && cp tl/tlayout.ko tl/usb3en.ko tl/dpattn.ko dist/kmods/
+          mkdir -p dist/kmods && cp tl/tlayout.ko tl/usb3en.ko tl/dpattn.ko tl/altvdo.ko dist/kmods/
 
       - uses: actions/upload-artifact@v4
         with:
