@@ -1,0 +1,49 @@
+name: module-universe
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/module_universe.py, .github/workflows/universe.yml]
+
+env:
+  KVER: 4.9.38
+
+jobs:
+  universe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bc bison flex libssl-dev xz-utils make
+      - name: Kernel + toolchain
+        run: |
+          set -e
+          curl -fsSL --retry 5 https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz -o linux.tar.xz || curl -fsSL --retry 5 https://mirrors.edge.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz -o linux.tar.xz
+          curl -fsSL --retry 5 https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz -o tc.tar.xz
+          tar xf linux.tar.xz
+          sudo tar -C /opt -xf tc.tar.xz
+          echo "$(dirname "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc | head -1)")" >> "$GITHUB_PATH"
+          python3 patches/thread_info_in_task.py linux-$KVER
+          sed -i '/^[[:space:]]*select CRYPTO_LZO[[:space:]]*$/d' linux-$KVER/drivers/block/zram/Kconfig
+      - name: Enumerate reachable modules
+        run: |
+          python3 tools/module_universe.py linux-$KVER config/vendor-$KVER.config out
+          echo "== stuck =y"; cat out/forced-y.txt
+          python3 tools/config_gate.py config/vendor-$KVER.config out/.config config/allowed-new-y.txt linux-$KVER config/allowed-dropped.txt || true
+      - name: Build all of them (keep going; tells which really compile)
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          make -C linux-$KVER O="$PWD/out" -k -j"$(nproc)" HOSTCFLAGS="-O2 -std=gnu89 -fcommon" modules > out/build.log 2>&1 || true
+          find out -name '*.ko' | sed 's#.*/##' | sort > out/built-ko.txt
+          wc -l out/universe.txt out/built-ko.txt
+          grep -E "error:" out/build.log | sort | uniq -c | sort -rn | head -40 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-universe
+          path: |
+            out/.config
+            out/universe.txt
+            out/forced-y.txt
+            out/built-ko.txt
+            out/build.log
