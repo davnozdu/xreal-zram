@@ -10,13 +10,23 @@ KM=${KM:-/usrdata/kmods}
 
 loaded() { grep -q "^$(echo "$1" | tr - _) " /proc/modules; }
 
+# module parameters that the device needs
+params() {
+	case "$1" in
+	# ramoops: the DT region (reserved-memory/ramoops@0x26200000) is not
+	# turned into a platform device by 4.9, so pass it explicitly
+	ramoops) echo "mem_address=0x26200000 mem_size=0x100000 record_size=0x20000 console_size=0x20000 pmsg_size=0x20000 ecc=0" ;;
+	esac
+}
+
 load_one() {
+	local m deps d
 	m=$1
 	loaded "$m" && return 0
 	deps=$(awk -v m="$m" '$1==m {print $2}' "$KM/deps.txt" | tr , ' ')
 	for d in $deps; do load_one "$d" || return 1; done
 	[ -f "$KM/$m.ko" ] || { echo "kmod: нет $KM/$m.ko" >&2; return 1; }
-	/sbin/insmod "$KM/$m.ko" || { echo "kmod: insmod $m не удался" >&2; return 1; }
+	/sbin/insmod "$KM/$m.ko" $(params "$m") || { echo "kmod: insmod $m не удался" >&2; return 1; }
 	echo "kmod: $m загружен"
 }
 
