@@ -1,0 +1,4 @@
+*.ko
+vendor-ko/*.ko
+vendor-ko/versions.json.bak
+dist/

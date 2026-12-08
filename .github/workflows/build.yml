@@ -31,48 +31,35 @@ jobs:
           wget -q https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.9.38.tar.xz
           tar xf linux-4.9.38.tar.xz
 
-      - name: Configure to match vendor kernel
+      - name: Configure from the vendor config extracted from the boot image
         run: |
           set -eu
           export ARCH=arm64
           K=linux-4.9.38
-          make -C $K O="$PWD/out" defconfig >/dev/null
-          # zram Kconfig does `select CRYPTO_LZO`, which would force lzo into the
-          # kernel image. We need it as a separate module, so drop the select.
+          mkdir -p out
+          # config/vendor-4.9.38.config is the real /proc/config.gz of the glasses,
+          # recovered from the IKCONFIG blob inside the boot partition. Same tree
+          # (vanilla 4.9.38 + vendor drivers), so struct layouts match exactly.
+          cp config/vendor-4.9.38.config out/.config
+          # zram's Kconfig does `select CRYPTO_LZO`, which would bake lzo into the
+          # image; we want it as its own module, so drop the select line.
           sed -i '/^[[:space:]]*select CRYPTO_LZO[[:space:]]*$/d' $K/drivers/block/zram/Kconfig
-          # Vendor kernel: no cgroups, no THP/compaction, no bsg/integrity/io_trace,
-          # non-preemptible (vermagic has no "preempt"). Those options shift fields in
-          # request_queue/gendisk/bio, so they must match or zram corrupts memory.
-          # Note SCHED_AUTOGROUP selects CGROUPS, TRANSPARENT_HUGEPAGE selects
-          # COMPACTION, SCSI_HISI_SAS selects BLK_DEV_INTEGRITY, SCSI_*_ATTRS select
-          # BLK_DEV_BSG - the selectors must be off too, or olddefconfig re-enables.
+          # Only additions: the three modules we ship. LZO_COMPRESS/DECOMPRESS are
+          # already =y in the vendor config, so lzo.ko can link against them.
           ./$K/scripts/config --file out/.config \
-            --disable SCHED_AUTOGROUP \
-            --disable TRANSPARENT_HUGEPAGE --disable COMPACTION --disable MIGRATION --disable NUMA \
-            --disable CGROUPS --disable BLK_CGROUP \
-            --disable SCSI --disable SCSI_HISI_SAS --disable SCSI_SAS_ATTRS --disable SCSI_ISCSI_ATTRS \
-            --disable BLK_DEV_BSGLIB --disable BLK_DEV_BSG --disable BLK_DEV_INTEGRITY \
-            --disable BLK_DEV_IO_TRACE --disable FAIL_MAKE_REQUEST \
-            --enable PREEMPT_NONE --disable PREEMPT --disable PREEMPT_VOLUNTARY \
-            --enable MODVERSIONS --enable MODULE_UNLOAD \
-            --module ZSMALLOC --module ZRAM --module CRYPTO_LZO \
-            --enable LZO_COMPRESS --enable LZO_DECOMPRESS --enable SWAP --enable PM
+            --module ZSMALLOC --module ZRAM --module CRYPTO_LZO
           make -C $K O="$PWD/out" olddefconfig >/dev/null
 
           echo "=== effective config"
-          grep -E '^CONFIG_(ZRAM|ZSMALLOC|CRYPTO_LZO|LZO_COMPRESS|LZO_DECOMPRESS|MODVERSIONS|PREEMPT_NONE|SMP|PM|MODULE_UNLOAD)=' out/.config
+          grep -E '^CONFIG_(ZRAM|ZSMALLOC|CRYPTO_LZO|LZO_COMPRESS|LZO_DECOMPRESS|MODVERSIONS|PREEMPT_NONE|SMP|PM|MODULE_UNLOAD|MODULE_FORCE_LOAD)=' out/.config
           fail=0
-          for sym in CGROUPS BLK_CGROUP BLK_DEV_BSG BLK_DEV_INTEGRITY BLK_DEV_IO_TRACE \
-                     COMPACTION TRANSPARENT_HUGEPAGE PREEMPT FAIL_MAKE_REQUEST SCSI; do
-            if grep -q "^CONFIG_$sym=y" out/.config; then
-              echo "MISMATCH: CONFIG_$sym=y must be off to match the vendor kernel"; fail=1
-            fi
+          for sym in CGROUPS COMPACTION TRANSPARENT_HUGEPAGE BLK_DEV_BSG BLK_DEV_INTEGRITY PREEMPT; do
+            grep -q "^CONFIG_$sym=y" out/.config && { echo "MISMATCH: CONFIG_$sym=y"; fail=1; }
           done
           for sym in ZRAM ZSMALLOC CRYPTO_LZO; do
             grep -q "^CONFIG_$sym=m" out/.config || { echo "MISSING: CONFIG_$sym=m"; fail=1; }
           done
-          grep -q '^CONFIG_PREEMPT_NONE=y' out/.config || { echo "MISSING: PREEMPT_NONE"; fail=1; }
-          grep -q '^CONFIG_MODVERSIONS=y' out/.config || { echo "MISSING: MODVERSIONS"; fail=1; }
+          grep -q '^CONFIG_LZO_COMPRESS=y' out/.config || { echo "MISSING: LZO_COMPRESS=y"; fail=1; }
           exit $fail
 
       - name: Build kernel image + modules
@@ -83,6 +70,12 @@ jobs:
           make -C linux-4.9.38 O="$PWD/out" -j"$(nproc)" \
             HOSTCFLAGS="-Wall -Wmissing-prototypes -Wstrict-prototypes -O2 -fomit-frame-pointer -std=gnu89 -fcommon" \
             modules
+
+      - name: Verify CRCs against the vendor modules
+        run: |
+          python3 tools/compare_crc.py out/Module.symvers vendor-ko/versions.json | tee crc-report.txt
+          test "$(grep -c '^module_layout.*MATCH' crc-report.txt)" = "1" || {
+            echo "module_layout CRC differs -> kernel config still not identical"; exit 1; }
 
       - name: Collect
         run: |
