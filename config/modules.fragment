@@ -37,3 +37,6 @@ CONFIG_NTFS_FS=m
 # --- ввод из userspace (виртуальная клавиатура/мышь/жесты)
 CONFIG_INPUT_MISC=y
 CONFIG_INPUT_UINPUT=m
+
+# --- звук: петля ALSA (запись/микширование того, что играет)
+CONFIG_SND_ALOOP=m

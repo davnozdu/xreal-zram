@@ -21,7 +21,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dl
-          key: dl-${{ env.KVER }}-${{ env.WG_COMPAT }}-${{ env.WG_TOOLS }}-${{ env.IPROUTE2 }}-v1
+          key: dl-${{ env.KVER }}-${{ env.WG_COMPAT }}-${{ env.WG_TOOLS }}-${{ env.IPROUTE2 }}-v2
 
       - name: Host deps
         run: |
@@ -32,11 +32,11 @@ jobs:
         run: |
           set -e
           mkdir -p dl && cd dl
-          get() { [ -s "$2" ] || wget -q "$1" -O "$2"; }
+          get() { [ -s "$2" ] || wget -q --timeout=60 --tries=3 "$1" -O "$2"; }
           get https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz linux.tar.xz
           get https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz tc.tar.xz
-          get https://git.zx2c4.com/wireguard-linux-compat/snapshot/wireguard-linux-compat-${WG_COMPAT#v}.tar.xz wgc.tar.xz
-          get https://git.zx2c4.com/wireguard-tools/snapshot/wireguard-tools-${WG_TOOLS#v}.tar.xz wgt.tar.xz
+          get https://github.com/WireGuard/wireguard-linux-compat/archive/refs/tags/$WG_COMPAT.tar.gz wgc.tar.gz
+          get https://github.com/WireGuard/wireguard-tools/archive/refs/tags/$WG_TOOLS.tar.gz wgt.tar.gz
           get https://mirrors.edge.kernel.org/pub/linux/utils/net/iproute2/iproute2-$IPROUTE2.tar.xz iproute2.tar.xz
           ls -l
 
@@ -83,7 +83,7 @@ jobs:
         run: |
           set -e
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          tar xf dl/wgc.tar.xz
+          tar xzf dl/wgc.tar.gz
           make -C linux-$KVER O="$PWD/out" M="$PWD/wireguard-linux-compat-${WG_COMPAT#v}/src" \
             HOSTCFLAGS="-fcommon" modules
 
@@ -100,7 +100,7 @@ jobs:
         run: |
           set -e
           CC=aarch64-linux-gnu-gcc
-          tar xf dl/wgt.tar.xz
+          tar xzf dl/wgt.tar.gz
           make -C wireguard-tools-${WG_TOOLS#v}/src CC=$CC LDFLAGS=-static WITH_WGQUICK=no wg
           tar xf dl/iproute2.tar.xz
           cd iproute2-$IPROUTE2
