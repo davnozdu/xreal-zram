@@ -1,24 +1,22 @@
 /*
- * altvdo: locate the DisplayPort alt-mode VDO that the glasses advertise to the
- * host, and optionally rewrite it.
+ * altvdo: read-only localisation of the DisplayPort alt-mode object the glasses
+ * answer the host's Discover Modes from (its vdo is 0x00000405 = pin assignment
+ * C, 4 DP lanes - which is why the host takes every SuperSpeed pair and dwc3 is
+ * left without lines).
  *
- * Why: the host picks the pin assignment from the VDO we answer Discover Modes
- * with.  DT says 0x0405 (pin assignment C, 4 DP lanes) and that value is copied
- * into the altmode struct at probe time (~0.37 s), long before userspace, so the
- * only runtime lever is that copy.  The boot image is off limits (no UART, OTRA
- * signature unknown) and every "graceful" teardown of the live DP link
- * (unbind, mode1/active=no, Attention/USB-config-request) reboots the glasses.
+ * Two independent anchors, no writes at all:
+ *   A. the typec altmode device name ("port0-partner.*") and the kernel pointers
+ *      to it - that is dev.kobj.name inside the altmode object;
+ *   B. pages holding both u32 0x00000405 and u16 0xff01 (the DP SVID), which is
+ *      what struct typec_altmode looks like;
+ *   C. the DT-shaped 4-byte order 00 00 04 05 next to the svid.
  *
- * The value is not stored as a native u32 0x00000405 on this build, so the probe
- * searches raw byte patterns (default: DT order 00 00 04 05 and the DP SVID
- * ff 01) inside the pages that also hold the typec device name.
+ *   insmod altvdo.ko              report only
+ *   insmod altvdo.ko needle=xxx
  *
- *   insmod altvdo.ko                      report only, never writes
- *   insmod altvdo.ko pat=00000405 pat2=ff01
- *   insmod altvdo.ko do_write=1 w_addr=0x... new_vdo=0x00000c05  (native u32, late)
- *   insmod altvdo.ko do_write=2                                 (rewrite in-run)
- *
- *   cat /sys/bus/typec/devices/port0-partner.0/vdo   <- independent check
+ * Context: /dev/mem access and every teardown of the live DP link (driver
+ * unbind, mode1/active=no, Attention/USB-config-request) reboots these glasses,
+ * and there is no UART, so this probe never writes anything.
  */
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -35,60 +33,20 @@ module_param(phys_size, ulong, 0444);
 static char needle[24] = "port0-partner";
 module_param_string(needle, needle, sizeof(needle), 0444);
 
-static char pat_hex[24] = "00000405";
-static char pat2_hex[24] = "3030303030343035";	/* "00000405" as ASCII */
-static char wpat_hex[24] = "00000c05";
-static char wpat2_hex[24] = "3030303030633035";	/* "00000c05" as ASCII */
-module_param_string(pat, pat_hex, sizeof(pat_hex), 0444);
-module_param_string(pat2, pat2_hex, sizeof(pat2_hex), 0444);
-module_param_string(wpat, wpat_hex, sizeof(wpat_hex), 0444);
-module_param_string(wpat2, wpat2_hex, sizeof(wpat2_hex), 0444);
-
-static unsigned long w_addr;
-static u32 new_vdo = 0x00000c05;
-static int do_write;
-module_param(w_addr, ulong, 0444);
-module_param(new_vdo, uint, 0444);
-module_param(do_write, int, 0444);
-
 #define PAGE_SZ		4096
-#define MAX_DUMP	10
-#define MAX_PAGE	8
+#define MAX_STR		64
+#define MAX_HIT		16
+#define OLD_VDO		0x00000405u
+#define DP_SVID		0xff01u
 
 static u8 page[PAGE_SZ] __aligned(8);
-static u8 pat_dt[8], pat2_dt[8], wpat_dt[8], wpat2_dt[8];
-static size_t pat_len, pat2_len, wpat_len, wpat2_len;
-
-static int hexval(char c)
-{
-	if (c >= '0' && c <= '9')
-		return c - '0';
-	if (c >= 'a' && c <= 'f')
-		return c - 'a' + 10;
-	if (c >= 'A' && c <= 'F')
-		return c - 'A' + 10;
-	return -1;
-}
-
-static size_t parse_hex(const char *s, u8 *out, size_t max)
-{
-	size_t n = 0;
-
-	while (s[0] && s[1] && n < max) {
-		int hi = hexval(s[0]), lo = hexval(s[1]);
-
-		if (hi < 0 || lo < 0)
-			break;
-		out[n++] = (hi << 4) | lo;
-		s += 2;
-	}
-	return n;
-}
+static unsigned long str_va[MAX_STR];
+static int nstr;
 
 static void dump(size_t pos)
 {
-	size_t start = pos > 96 ? pos - 96 : 0;
-	size_t end = pos + 96 < PAGE_SZ ? pos + 96 : PAGE_SZ;
+	size_t start = pos > 64 ? pos - 64 : 0;
+	size_t end = pos + 64 < PAGE_SZ ? pos + 64 : PAGE_SZ;
 	size_t i;
 
 	for (i = start; i + 16 <= end; i += 16)
@@ -98,115 +56,148 @@ static void dump(size_t pos)
 			page[i + 8], page[i + 9], page[i + 10], page[i + 11], page[i + 12], page[i + 13], page[i + 14], page[i + 15]);
 }
 
-static size_t find(const u8 *p, size_t len, const u8 *needle_pat, size_t nlen, size_t from)
-{
-	size_t i;
-
-	for (i = from; i + nlen <= len; i++)
-		if (!memcmp(p + i, needle_pat, nlen))
-			return i;
-	return (size_t)-1;
-}
-
-static void scan(void)
+static void find_strings(void)
 {
 	unsigned long off;
-	int dumped = 0, pages = 0;
+	size_t nlen = strlen(needle);
 
-	for (off = 0; off + PAGE_SZ <= phys_size; off += PAGE_SZ) {
-		size_t at;
-		int np = 0, np2 = 0;
+	nstr = 0;
+	for (off = 0; off + PAGE_SZ <= phys_size && nstr < MAX_STR; off += PAGE_SZ) {
+		size_t pos;
 
 		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
 			continue;
-		if (find(page, PAGE_SZ, (const u8 *)needle, strlen(needle), 0) == (size_t)-1)
-			continue;
-		at = find(page, PAGE_SZ, pat_dt, pat_len, 0);
-		while (at != (size_t)-1 && np < 4) {
-			np++;
-			at = find(page, PAGE_SZ, pat_dt, pat_len, at + 1);
+		for (pos = 0; pos + nlen <= PAGE_SZ; pos++) {
+			if (memcmp(page + pos, needle, nlen))
+				continue;
+			str_va[nstr++] = (unsigned long)__va(phys_base + off + pos);
+			if (nstr >= MAX_STR)
+				break;
 		}
-		at = find(page, PAGE_SZ, pat2_dt, pat2_len, 0);
-		while (at != (size_t)-1 && np2 < 4) {
-			np2++;
-			at = find(page, PAGE_SZ, pat2_dt, pat2_len, at + 1);
-		}
-		pages++;
-		pr_info("altvdo: page %08lx: name yes, pat(%s) x%d, pat2(%s) x%d\n",
-			phys_base + off, pat_hex, np, pat2_hex, np2);
-		if (!np && !np2)
-			continue;
-
-		/* in-run rewrite: the object may move, so write while it is here */
-		if (do_write == 2 && pat_len == wpat_len && wpat_len) {
-			size_t p2 = find(page, PAGE_SZ, pat_dt, pat_len, 0);
-
-			while (p2 != (size_t)-1) {
-				int r = probe_kernel_write(__va(phys_base + off + p2),
-							   wpat_dt, wpat_len);
-				u8 chk[8];
-
-				memset(chk, 0, sizeof(chk));
-				probe_kernel_read(chk, __va(phys_base + off + p2), wpat_len);
-				pr_info("altvdo:   rewrite pat at %08lx rc=%d -> %02x %02x %02x %02x\n",
-					phys_base + off + p2, r, chk[0], chk[1], chk[2], chk[3]);
-				p2 = find(page, PAGE_SZ, pat_dt, pat_len, p2 + wpat_len);
-			}
-		}
-		if (do_write == 2 && pat2_len == wpat2_len && wpat2_len) {
-			size_t p2 = find(page, PAGE_SZ, pat2_dt, pat2_len, 0);
-
-			while (p2 != (size_t)-1) {
-				int r = probe_kernel_write(__va(phys_base + off + p2),
-							   wpat2_dt, wpat2_len);
-				u8 chk[8];
-
-				memset(chk, 0, sizeof(chk));
-				probe_kernel_read(chk, __va(phys_base + off + p2), wpat2_len);
-				pr_info("altvdo:   rewrite pat2 at %08lx rc=%d -> %c%c%c%c%c%c%c%c\n",
-					phys_base + off + p2, r, chk[0], chk[1], chk[2], chk[3],
-					chk[4], chk[5], chk[6], chk[7]);
-				p2 = find(page, PAGE_SZ, pat2_dt, pat2_len, p2 + wpat2_len);
-			}
-		}
-		if (dumped >= MAX_PAGE)
-			continue;
-		dumped++;
-		at = find(page, PAGE_SZ, pat_dt, pat_len, 0);
-		if (at != (size_t)-1) {
-			pr_info("altvdo:   pat at +%zu (%08lx)\n", at, phys_base + off + at);
-			dump(at);
-		}
-		if (dumped >= MAX_DUMP)
-			break;
 	}
-	pr_info("altvdo: scan done: %d page(s) with the name, %d dumped\n", pages, dumped);
+	pr_info("altvdo: pass A: %d name string(s)\n", nstr);
+}
+
+static void scan_pointers(void)
+{
+	unsigned long off;
+	int hits = 0;
+
+	for (off = 0; off + PAGE_SZ <= phys_size && hits < MAX_HIT; off += PAGE_SZ) {
+		size_t pos;
+		int s;
+
+		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
+			continue;
+
+		for (s = 0; s < nstr; s++) {
+			for (pos = 0; pos + 8 <= PAGE_SZ; pos += 8) {
+				u64 v = 0;
+				int k;
+				size_t q, vdo_at = 0;
+				bool vdo_here = false;
+
+				for (k = 7; k >= 0; k--)
+					v = (v << 8) | page[pos + k];
+				if (v != (u64)str_va[s])
+					continue;
+
+				for (q = 0; q + 4 <= PAGE_SZ; q += 4) {
+					u32 x = page[q] | (page[q + 1] << 8) |
+						(page[q + 2] << 16) | ((u32)page[q + 3] << 24);
+
+					if (x == OLD_VDO) {
+						vdo_here = true;
+						vdo_at = q;
+						break;
+					}
+				}
+				pr_info("altvdo: B[%d] ptr->name at %08lx (page+%zu), vdo 0x405 here: %d\n",
+					hits, phys_base + off + pos, pos, vdo_here);
+				if (vdo_here) {
+					pr_info("altvdo:      vdo field at %08lx\n",
+						phys_base + off + (unsigned long)vdo_at);
+					dump(vdo_at);
+				}
+				if (++hits >= MAX_HIT)
+					break;
+			}
+			if (hits >= MAX_HIT)
+				break;
+		}
+	}
+	pr_info("altvdo: pass B: %d pointer hit(s)\n", hits);
+}
+
+/* independent route: pages holding both the vdo and the DP svid */
+static void scan_vdo_svid(void)
+{
+	unsigned long off;
+	int found = 0;
+
+	for (off = 0; off + PAGE_SZ <= phys_size && found < 8; off += PAGE_SZ) {
+		size_t q, vdo_at = 0;
+		bool vdo = false, svid = false;
+
+		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
+			continue;
+		for (q = 0; q + 4 <= PAGE_SZ; q += 4) {
+			u32 x = page[q] | (page[q + 1] << 8) |
+				(page[q + 2] << 16) | ((u32)page[q + 3] << 24);
+			u16 s = page[q + 2] | (page[q + 3] << 8);
+
+			if (!vdo && x == OLD_VDO) {
+				vdo = true;
+				vdo_at = q;
+			}
+			if (s == DP_SVID)
+				svid = true;
+		}
+		if (vdo && svid) {
+			pr_info("altvdo: C[%d] page %08lx: vdo at +%zu and svid ff01\n",
+				found, phys_base + off, vdo_at);
+			dump(vdo_at);
+			found++;
+		}
+	}
+	pr_info("altvdo: pass C: %d page(s) with both\n", found);
+}
+
+/* independent route: DT order 00 00 04 05 next to an svid nearby */
+static void scan_dt_order(void)
+{
+	static const u8 pat[4] = { 0x00, 0x00, 0x04, 0x05 };
+	unsigned long off;
+	int found = 0;
+
+	for (off = 0; off + PAGE_SZ <= phys_size && found < 8; off += PAGE_SZ) {
+		size_t q;
+
+		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
+			continue;
+		for (q = 0; q + 4 <= PAGE_SZ; q++) {
+			if (memcmp(page + q, pat, 4))
+				continue;
+			pr_info("altvdo: D[%d] DT-order vdo at %08lx\n",
+				found, phys_base + off + q);
+			dump(q);
+			found++;
+			break;
+		}
+	}
+	pr_info("altvdo: pass D: %d hit(s)\n", found);
 }
 
 static int __init altvdo_init(void)
 {
-	pat_len = parse_hex(pat_hex, pat_dt, sizeof(pat_dt));
-	pat2_len = parse_hex(pat2_hex, pat2_dt, sizeof(pat2_dt));
-	wpat_len = parse_hex(wpat_hex, wpat_dt, sizeof(wpat_dt));
-	wpat2_len = parse_hex(wpat2_hex, wpat2_dt, sizeof(wpat2_dt));
-	pr_info("altvdo: scan %08lx..%08lx needle=\"%s\" pat=%s pat2=%s do_write=%d\n",
-		phys_base, phys_base + phys_size, needle, pat_hex, pat2_hex, do_write);
+	pr_info("altvdo: read-only scan %08lx..%08lx needle=\"%s\"\n",
+		phys_base, phys_base + phys_size, needle);
 
-	scan();
+	find_strings();
+	scan_pointers();
+	scan_vdo_svid();
+	scan_dt_order();
 
-	if (do_write && w_addr) {
-		u32 cur = 0;
-		void *va = __va(w_addr);
-		int r;
-
-		if (probe_kernel_read(&cur, va, sizeof(cur))) {
-			pr_err("altvdo: cannot read %08lx\n", w_addr);
-			return -EAGAIN;
-		}
-		r = probe_kernel_write(va, &new_vdo, sizeof(new_vdo));
-		pr_info("altvdo: write %08lx: %08x -> %08x rc=%d\n", w_addr, cur, new_vdo, r);
-		pr_info("altvdo: verify: cat /sys/bus/typec/devices/port0-partner.0/vdo\n");
-	}
 	return -EAGAIN;		/* report only, the module never stays loaded */
 }
 
@@ -217,4 +208,4 @@ static void __exit altvdo_exit(void)
 module_init(altvdo_init);
 module_exit(altvdo_exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Locate/rewrite the DP alt-mode VDO of the XREAL One Pro at runtime");
+MODULE_DESCRIPTION("Read-only localisation of the DP alt-mode VDO on the XREAL One Pro");
