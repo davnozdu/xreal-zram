@@ -16,6 +16,8 @@ params() {
 	# ramoops: the DT region (reserved-memory/ramoops@0x26200000) is not
 	# turned into a platform device by 4.9, so pass it explicitly
 	ramoops) echo "mem_address=0x26200000 mem_size=0x100000 record_size=0x20000 console_size=0x20000 pmsg_size=0x20000 ecc=0" ;;
+	# fixed card index so the loopback never shifts the UAC1 gadget card 0
+	snd-aloop) echo "index=7 id=Loopback pcm_substreams=2" ;;
 	esac
 }
 
