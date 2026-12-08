@@ -6,6 +6,9 @@ K=/usrdata/kmods
 LOG=$K/boot.log
 MODS=${MODS:-"pstore ramoops cifs"}
 [ -e $K/disable ] && exit 0
+# after a warm reset mppsvc_initpre.sh immediately forces a cold reboot via
+# typec hard_reset: do nothing in that short-lived boot (it would trip the guard)
+[ "$(cat /sys/kernel/xreal_resetinfo/resettype 2>/dev/null)" = "warm" ] && exit 0
 if [ -e $K/.booting ]; then
 	mv $K/.booting $K/disable
 	echo "$(date) previous boot died while loading modules -> disabled" >> $LOG
