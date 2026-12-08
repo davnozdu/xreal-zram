@@ -140,6 +140,12 @@ jobs:
           make -j"$(nproc)" >/dev/null
           aarch64-linux-gnu-strip src/iperf3 && file src/iperf3 | tee /dev/stderr | grep -q 'statically linked'
 
+      - name: Userspace - xbulkd (raw USB bulk channel over FunctionFS)
+        run: |
+          set -e
+          aarch64-linux-gnu-gcc -O2 -Wall -Wextra -static -pthread -o xbulk/xbulkd xbulk/xbulkd.c
+          file xbulk/xbulkd | grep -q 'statically linked'
+
       - name: Collect
         run: |
           set -e
@@ -151,8 +157,9 @@ jobs:
           for f in dist/kmods/*.ko; do aarch64-linux-strip --strip-debug "$f"; done
           cp wireguard-tools-*/src/wg iproute2-*/ip/ip dist/bin/
           cp iperf-*/src/iperf3 dist/bin/ 2>/dev/null || echo 'no iperf3'
+          cp xbulk/xbulkd dist/bin/
           aarch64-linux-gnu-strip dist/bin/*
-          cp scripts/*.sh dist/scripts/
+          cp scripts/*.sh xbulk/*.sh dist/scripts/
           # dependency table for scripts/kmod.sh: "<name> <dep,dep>"
           for f in dist/kmods/*.ko; do
             n=$(basename "$f" .ko)
