@@ -37,12 +37,15 @@ module_param(do_write, int, 0444);
 static unsigned int vdo_new = 0x605;
 module_param(vdo_new, uint, 0444);
 
+static int dump;
+module_param(dump, int, 0444);
+
 static int max_depth = 6;
 module_param(max_depth, int, 0444);
 
 #define OLD_VDO		0x00000405u
 #define DP_SVID		0xff01u
-#define SCAN_RANGE	0x600
+#define SCAN_RANGE	0x4000
 #define MAX_PAIRS	8
 
 static struct device *target;
@@ -71,30 +74,41 @@ static int pair_scan(struct device *dev)
 			unsigned long a = dir ? d + i : d - i;
 			u16 svid = 0;
 			u32 vdo = 0;
+			u32 lone = 0;
+			int order;
 
-			if (rd(a, &svid, sizeof(svid)) || svid != DP_SVID)
-				continue;
-			if (rd(a + 4, &vdo, sizeof(vdo)) || vdo != OLD_VDO)
-				continue;
+			/* order 0: svid then vdo, order 1: vdo then svid */
+			for (order = 0; order < 2; order++) {
+				unsigned long sa = order ? a + 4 : a;
+				unsigned long va = order ? a : a + 4;
 
-			pr_info("altdev: PAIR dev%+d svid@%px vdo@%px = 0x%08x\n",
-				dir ? (int)i : -(int)i, (void *)a,
-				(void *)(a + 4), vdo);
+				if (rd(sa, &svid, sizeof(svid)) || svid != DP_SVID)
+					continue;
+				if (rd(va, &vdo, sizeof(vdo)) || vdo != OLD_VDO)
+					continue;
 
-			if (do_write) {
-				u32 cur = 0;
-				int rc;
+				pr_info("altdev: PAIR dev%+d order%d svid@%px vdo@%px = 0x%08x\n",
+					dir ? (int)i : -(int)i, order, (void *)sa,
+					(void *)va, vdo);
+				if (do_write && !rd(va, &lone, sizeof(lone)) && lone == OLD_VDO) {
+					int rc = probe_kernel_write((void *)va, &vdo_new,
+								    sizeof(vdo_new));
 
-				if (!rd(a + 4, &cur, sizeof(cur)) && cur == OLD_VDO) {
-					rc = probe_kernel_write((void *)(a + 4),
-								&vdo_new,
-								sizeof(vdo_new));
 					pr_info("altdev: wrote 0x%08x at %px (was 0x%08x) rc=%d\n",
-						vdo_new, (void *)(a + 4), cur, rc);
+						vdo_new, (void *)va, lone, rc);
 				}
+				if (++found >= MAX_PAIRS)
+					return found;
 			}
-			if (++found >= MAX_PAIRS)
-				return found;
+
+			/* also report a lone vdo value, it tells us the struct is
+			 * further away than the svid pair search assumes */
+			if (!rd(a, &lone, sizeof(lone)) && lone == OLD_VDO) {
+				pr_info("altdev: vdo alone dev%+d at %px\n",
+					dir ? (int)i : -(int)i, (void *)a);
+				if (++found >= MAX_PAIRS)
+					return found;
+			}
 		}
 	}
 	return found;
@@ -174,6 +188,20 @@ static int __init altdev_init(void)
 	if (!target) {
 		pr_err("altdev: %s not found in the device tree\n", want_dev);
 		return -EAGAIN;
+	}
+
+	if (dump) {
+		int k;
+
+		pr_info("altdev: dump around %px\n", target);
+		for (k = -8; k < 16; k++) {
+			u32 w[4];
+
+			if (rd((unsigned long)target + k * 16, w, sizeof(w)))
+				break;
+			pr_info("altdev: %+5d %08x %08x %08x %08x\n",
+				k * 16, w[0], w[1], w[2], w[3]);
+		}
 	}
 
 	pairs = pair_scan(target);
