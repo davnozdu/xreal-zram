@@ -15,7 +15,8 @@
  *
  *   insmod altvdo.ko                      report only, never writes
  *   insmod altvdo.ko pat=00000405 pat2=ff01
- *   insmod altvdo.ko do_write=1 addr=0x... new_vdo=0x00000c05   (native u32)
+ *   insmod altvdo.ko do_write=1 w_addr=0x... new_vdo=0x00000c05  (native u32, late)
+ *   insmod altvdo.ko do_write=2                                 (rewrite in-run)
  *
  *   cat /sys/bus/typec/devices/port0-partner.0/vdo   <- independent check
  */
@@ -35,9 +36,13 @@ static char needle[24] = "port0-partner";
 module_param_string(needle, needle, sizeof(needle), 0444);
 
 static char pat_hex[24] = "00000405";
-static char pat2_hex[24] = "ff01";
+static char pat2_hex[24] = "3030303030343035";	/* "00000405" as ASCII */
+static char wpat_hex[24] = "00000c05";
+static char wpat2_hex[24] = "3030303030633035";	/* "00000c05" as ASCII */
 module_param_string(pat, pat_hex, sizeof(pat_hex), 0444);
 module_param_string(pat2, pat2_hex, sizeof(pat2_hex), 0444);
+module_param_string(wpat, wpat_hex, sizeof(wpat_hex), 0444);
+module_param_string(wpat2, wpat2_hex, sizeof(wpat2_hex), 0444);
 
 static unsigned long w_addr;
 static u32 new_vdo = 0x00000c05;
@@ -51,8 +56,8 @@ module_param(do_write, int, 0444);
 #define MAX_PAGE	8
 
 static u8 page[PAGE_SZ] __aligned(8);
-static u8 pat_dt[8], pat2_dt[8];
-static size_t pat_len, pat2_len;
+static u8 pat_dt[8], pat2_dt[8], wpat_dt[8], wpat2_dt[8];
+static size_t pat_len, pat2_len, wpat_len, wpat2_len;
 
 static int hexval(char c)
 {
@@ -131,6 +136,39 @@ static void scan(void)
 			phys_base + off, pat_hex, np, pat2_hex, np2);
 		if (!np && !np2)
 			continue;
+
+		/* in-run rewrite: the object may move, so write while it is here */
+		if (do_write == 2 && pat_len == wpat_len && wpat_len) {
+			size_t p2 = find(page, PAGE_SZ, pat_dt, pat_len, 0);
+
+			while (p2 != (size_t)-1) {
+				int r = probe_kernel_write(__va(phys_base + off + p2),
+							   wpat_dt, wpat_len);
+				u8 chk[8];
+
+				memset(chk, 0, sizeof(chk));
+				probe_kernel_read(chk, __va(phys_base + off + p2), wpat_len);
+				pr_info("altvdo:   rewrite pat at %08lx rc=%d -> %02x %02x %02x %02x\n",
+					phys_base + off + p2, r, chk[0], chk[1], chk[2], chk[3]);
+				p2 = find(page, PAGE_SZ, pat_dt, pat_len, p2 + wpat_len);
+			}
+		}
+		if (do_write == 2 && pat2_len == wpat2_len && wpat2_len) {
+			size_t p2 = find(page, PAGE_SZ, pat2_dt, pat2_len, 0);
+
+			while (p2 != (size_t)-1) {
+				int r = probe_kernel_write(__va(phys_base + off + p2),
+							   wpat2_dt, wpat2_len);
+				u8 chk[8];
+
+				memset(chk, 0, sizeof(chk));
+				probe_kernel_read(chk, __va(phys_base + off + p2), wpat2_len);
+				pr_info("altvdo:   rewrite pat2 at %08lx rc=%d -> %c%c%c%c%c%c%c%c\n",
+					phys_base + off + p2, r, chk[0], chk[1], chk[2], chk[3],
+					chk[4], chk[5], chk[6], chk[7]);
+				p2 = find(page, PAGE_SZ, pat2_dt, pat2_len, p2 + wpat2_len);
+			}
+		}
 		if (dumped >= MAX_PAGE)
 			continue;
 		dumped++;
@@ -149,6 +187,8 @@ static int __init altvdo_init(void)
 {
 	pat_len = parse_hex(pat_hex, pat_dt, sizeof(pat_dt));
 	pat2_len = parse_hex(pat2_hex, pat2_dt, sizeof(pat2_dt));
+	wpat_len = parse_hex(wpat_hex, wpat_dt, sizeof(wpat_dt));
+	wpat2_len = parse_hex(wpat2_hex, wpat2_dt, sizeof(wpat2_dt));
 	pr_info("altvdo: scan %08lx..%08lx needle=\"%s\" pat=%s pat2=%s do_write=%d\n",
 		phys_base, phys_base + phys_size, needle, pat_hex, pat2_hex, do_write);
 
