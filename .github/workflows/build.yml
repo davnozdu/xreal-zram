@@ -11,6 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache toolchain + kernel tree
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/gcc-7.5.0-nolibc
+            linux-4.9.38.tar.xz
+            linux-4.9.38
+            out
+          key: kbuild-${{ hashFiles('config/vendor-4.9.38.config') }}-v1
+
       - name: Host deps
         run: |
           sudo apt-get update -qq
@@ -18,9 +28,11 @@ jobs:
 
       - name: Cross toolchain (gcc 7.5.0 nolibc aarch64, same major as vendor)
         run: |
-          cd /opt
-          sudo wget -q https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz -O tc.tar.xz
-          sudo tar xf tc.tar.xz
+          if [ ! -x "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc 2>/dev/null | head -1)" ]; then
+            cd /opt
+            sudo wget -q https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz -O tc.tar.xz
+            sudo tar xf tc.tar.xz
+          fi
           tcbin="$(dirname "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc | head -1)")"
           echo "toolchain bin: $tcbin"
           test -x "$tcbin/aarch64-linux-gcc"
@@ -28,8 +40,8 @@ jobs:
 
       - name: Vanilla 4.9.38 source
         run: |
-          wget -q https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.9.38.tar.xz
-          tar xf linux-4.9.38.tar.xz
+          [ -f linux-4.9.38.tar.xz ] || wget -q https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.9.38.tar.xz
+          [ -d linux-4.9.38 ] || tar xf linux-4.9.38.tar.xz
 
       - name: Configure from the vendor config extracted from the boot image
         run: |

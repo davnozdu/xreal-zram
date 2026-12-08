@@ -28,9 +28,13 @@ static void zlog(const char *fmt, ...)
 
 	pr_info("zsprobe: %s", buf);
 
-	f = filp_open(ZLOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
+	/* O_SYNC + vfs_fsync обязательны: без них запись остаётся в page cache
+	 * и теряется при сбросе вотчдогом (проверено - лог оказался пустым).
+	 */
+	f = filp_open(ZLOG_PATH, O_WRONLY | O_CREAT | O_APPEND | O_SYNC, 0644);
 	if (!IS_ERR(f)) {
 		vfs_write(f, buf, len, &pos);
+		vfs_fsync(f, 0);
 		filp_close(f, NULL);
 	}
 }
