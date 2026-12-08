@@ -241,3 +241,48 @@ highmem, поэтому в `mm/zsmalloc.c` и `drivers/block/zram/zram_drv.c`
    модули в `/mod`, но что-то может быть вшито (framebuffer, mmz, dpgdc-обвязка).
    Проверяется сравнением распакованного образа со сборкой из ванильного дерева
    с тем же конфигом — но для этого сначала нужно распаковать payload OTRA.
+
+## 12. Настоящая причина: вендор — это 4.9.38 + arm64 THREAD_INFO_IN_TASK из 4.10 (2026-12-08)
+
+Пункт 11 нашёл симптом (`current` = `sp_el0`), но обход «убрать current из горячих путей»
+лечит только zram. Причина системная, и её видно прямо в конфиге:
+
+    CONFIG_THREAD_INFO_IN_TASK=y      есть в vendor-4.9.38.config (строка 41)
+
+В ванильном 4.9 arm64 не умеет этот режим, и `olddefconfig` **молча выкидывает** опцию.
+Поэтому все наши сборки до сих пор шли с другой раскладкой `task_struct` и `thread_info`.
+
+Доказательства — дизассемблер всех 25 вендорских модулей из /mod (debugfs rdump из p19.img):
+
+    current               mrs xN, sp_el0 без разыменования (у нас было *(sp_el0+16))
+    thread_info.addr_limit  [sp_el0, #0x8]     (access_ok в copy_*_user, 470 мест)
+    thread_info.preempt     w[sp_el0, #0x10]   (in_interrupt)
+    task->mm              #0x2a8               (hil_vma_check, usr_virt_to_phys)
+    task->pid             #0x358               (200 мест)
+    task->comm            #0x518               (trace-irqoff-us: strlcpy(current->comm))
+    cpu_number            импортируется per-cpu символ (57c82954e77f, v4.10)
+
+Это ровно серия Mark Rutland «arm64: move thread_info off of the task stack» (v4.10,
+c02433dd6de3 и соседние). Её же бэкпортили в Android 4.9.
+
+Что сделано (ветка `kmods-abi` в davnozdu/xreal-zram):
+
+- `patches/thread_info_in_task.py` переводит заголовки ванильного дерева на вендорскую
+  раскладку: `select THREAD_INFO_IN_TASK`, `asm/current.h` = sp_el0, `thread_info`
+  = {flags, addr_limit, preempt_count}, `raw_smp_processor_id()` через `cpu_number`.
+  vmlinux из дерева не собирается, патч касается только того, что видит модуль.
+- `probe/abigate.c`: BUILD_BUG_ON на все пять смещений (сборка падает при расхождении)
+  и проверка на живом ядре (load-and-refuse, только probe_kernel_read).
+- `tools/config_gate.py`: сборка падает, если olddefconfig включил `=y` то, чего нет у
+  вендора (уже поймал zlib для pstore), или изменил вендорскую опцию. Исключения
+  документированы в `config/allowed-new-y.txt` и `config/allowed-dropped.txt`.
+
+Состояние: после патча совпали addr_limit, preempt_count, mm, pid. **comm не совпал**:
+у нас 0x508, у вендора 0x518. Значит, между pid (0x358) и comm у вендора есть ещё
+16 байт собственной правки, и конфиг их не объясняет (VIRT_CPU_ACCOUNTING_GEN,
+NO_HZ_FULL, STACKPROTECTOR выключены). Наши смещения полей от pid до comm печатает
+шаг CI «task_struct offsets». Чтобы найти вставку, нужен один прогон `tlayout.ko`
+на очках: он читает task_struct процесса insmod и печатает самоуказатели (пустые
+list_head, group_leader == task, cred == real_cred). После этого — одна строка в патче
+и полный зелёный гейт. До этого момента модули, использующие поля после pid (cred,
+comm, signal, files, fs), считать небезопасными. zram/lzo/zsmalloc к ним не обращаются.

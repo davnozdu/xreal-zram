@@ -8,6 +8,7 @@
 #include <linux/kernel.h>
 #include <linux/uaccess.h>
 #include <linux/string.h>
+#include <linux/timekeeping.h>
 
 #define FROM 0x300
 #define TO   0x600
@@ -46,6 +47,12 @@ static int __init tl_init(void)
 		if (!memcmp(buf, "insmod", 6))
 			pr_info("tlayout: +0x%03x \"insmod\" (comm)\n", off);
 		prev = v;
+	}
+	pr_info("tlayout: now mono=%llu boot=%llu\n", ktime_get_ns(), ktime_get_boot_ns());
+	for (off = 0x418; off < 0x4d0; off += 8) {
+		if (probe_kernel_read(&v, (void *)(t + off), 8))
+			return -EFAULT;
+		pr_info("tlayout: raw +0x%03x = %016lx (%lu)\n", off, v, v);
 	}
 	return -EAGAIN;
 }
