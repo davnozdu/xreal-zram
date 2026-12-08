@@ -9,17 +9,15 @@
  * signature unknown) and every "graceful" teardown of the live DP link
  * (unbind, mode1/active=no, Attention/USB-config-request) reboots the glasses.
  *
- * Method (deterministic, no pattern guessing on the VDO itself):
- *   1. find the typec altmode device name string ("port0-partner.0") in RAM;
- *   2. find kernel pointers to it - that is dev.kobj.name inside struct device,
- *      i.e. inside the altmode object that the sysfs "vdo" attribute reads;
- *   3. dump the object around each pointer so the vdo field can be identified.
+ * Method: one pass over RAM; report every page that holds both the typec device
+ * name ("port0-partner") and an aligned u32 0x00000405 - that is the altmode
+ * object the sysfs "vdo" attribute reads from.
  *
- *   insmod altvdo.ko                     report only, never writes
+ *   insmod altvdo.ko                                  report only, never writes
  *   insmod altvdo.ko do_write=1 addr=0x... new_vdo=0x00000c05
  *
- * The write is a single u32 at an address taken from the dump above, and its
- * effect is verifiable without trusting this module:
+ * The write is a single u32 at an address taken from the dump, and its effect is
+ * verifiable without trusting this module:
  *   cat /sys/bus/typec/devices/port0-partner.0/vdo
  */
 #include <linux/module.h>
@@ -45,94 +43,79 @@ module_param(new_vdo, uint, 0444);
 module_param(do_write, int, 0444);
 
 #define PAGE_SZ		4096
-#define MAX_STR		8
-#define MAX_HIT		8
-#define KPTR_MASK	0xffffff0000000000ULL
+#define MAX_HIT		12
+#define OLD_VDO		0x00000405u
 
 static u8 page[PAGE_SZ] __aligned(8);
-static unsigned long str_va[MAX_STR];
-static int nstr;
 
-static bool kernel_ptr(u64 v)
+static void dump(size_t pos)
 {
-	return (v & KPTR_MASK) == KPTR_MASK;
-}
-
-static void dump(const u8 *p, size_t len, size_t pos, const char *tag)
-{
-	size_t start = pos > 192 ? pos - 192 : 0;
-	size_t end = pos + 192 < len ? pos + 192 : len;
+	size_t start = pos > 160 ? pos - 160 : 0;
+	size_t end = pos + 160 < PAGE_SZ ? pos + 160 : PAGE_SZ;
 	size_t i;
 
-	pr_info("altvdo: --- %s around %zu\n", tag, pos);
 	for (i = start; i + 16 <= end; i += 16)
 		pr_info("altvdo: %s%04zx: %02x %02x %02x %02x %02x %02x %02x %02x  %02x %02x %02x %02x %02x %02x %02x %02x\n",
 			(i <= pos && pos < i + 16) ? ">" : " ", i,
-			p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], p[i + 6], p[i + 7],
-			p[i + 8], p[i + 9], p[i + 10], p[i + 11], p[i + 12], p[i + 13], p[i + 14], p[i + 15]);
+			page[i], page[i + 1], page[i + 2], page[i + 3], page[i + 4], page[i + 5], page[i + 6], page[i + 7],
+			page[i + 8], page[i + 9], page[i + 10], page[i + 11], page[i + 12], page[i + 13], page[i + 14], page[i + 15]);
 }
 
-/* pass 1: where does the device name string live */
-static void find_strings(void)
+static bool has_needle(const u8 *p, size_t len)
 {
-	unsigned long off;
 	size_t nlen = strlen(needle);
+	size_t i;
 
-	nstr = 0;
-	for (off = 0; off + PAGE_SZ <= phys_size && nstr < MAX_STR; off += PAGE_SZ) {
-		size_t pos;
-
-		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
-			continue;
-		for (pos = 0; pos + nlen <= PAGE_SZ; pos += 1) {
-			if (memcmp(page + pos, needle, nlen))
-				continue;
-			str_va[nstr] = (unsigned long)__va(phys_base + off + pos);
-			pr_info("altvdo: string \"%s\" at phys %08lx va %016lx\n",
-				needle, phys_base + off + pos, str_va[nstr]);
-			nstr++;
-			if (nstr >= MAX_STR)
-				break;
-		}
-	}
-	pr_info("altvdo: pass 1 done, %d string(s)\n", nstr);
+	for (i = 0; i + nlen <= len; i++)
+		if (!memcmp(p + i, needle, nlen))
+			return true;
+	return false;
 }
 
-/* pass 2: who points at it (dev.kobj.name), i.e. the altmode object */
-static void find_pointers(void)
+static void scan(void)
 {
 	unsigned long off;
-	int hits = 0;
-
-	if (!nstr)
-		return;
+	int hits = 0, pages_with_name = 0;
 
 	for (off = 0; off + PAGE_SZ <= phys_size && hits < MAX_HIT; off += PAGE_SZ) {
-		int s;
-		size_t pos;
+		size_t pos, npos = 0;
+		bool name;
+		int vdos = 0;
 
 		if (probe_kernel_read(page, __va(phys_base + off), PAGE_SZ))
 			continue;
-		for (s = 0; s < nstr; s++) {
-			for (pos = 0; pos + 8 <= PAGE_SZ; pos += 8) {
-				u64 v = 0;
-				int k;
+		name = has_needle(page, PAGE_SZ);
+		if (name) {
+			size_t nlen = strlen(needle);
+			size_t i;
 
-				for (k = 7; k >= 0; k--)
-					v = (v << 8) | page[pos + k];
-				if (v != (u64)str_va[s])
-					continue;
-				pr_info("altvdo: [%d] pointer to string at phys %08lx (va %016lx)\n",
-					hits, phys_base + off + pos, __va(phys_base + off + pos));
-				dump(page, PAGE_SZ, pos, "object");
-				if (++hits >= MAX_HIT)
+			pages_with_name++;
+			for (i = 0; i + nlen <= PAGE_SZ; i++)
+				if (!memcmp(page + i, needle, nlen)) {
+					npos = i;
 					break;
-			}
-			if (hits >= MAX_HIT)
+				}
+		}
+		for (pos = 0; pos + 4 <= PAGE_SZ; pos += 4) {
+			u32 v = page[pos] | (page[pos + 1] << 8) |
+				(page[pos + 2] << 16) | ((u32)page[pos + 3] << 24);
+
+			if (v != OLD_VDO)
+				continue;
+			vdos++;
+			if (!name)
+				continue;
+			pr_info("altvdo: [%d] vdo 0x405 at phys %08lx (page %08lx + %zu), name at +%zu\n",
+				hits, phys_base + off + pos, phys_base + off, pos, npos);
+			dump(pos);
+			if (++hits >= MAX_HIT)
 				break;
 		}
+		if (name && !vdos)
+			pr_info("altvdo: page %08lx has the name at +%zu but no 0x405\n",
+				phys_base + off, npos);
 	}
-	pr_info("altvdo: pass 2 done, %d pointer(s)\n", hits > MAX_HIT ? MAX_HIT : hits);
+	pr_info("altvdo: scan done: %d hit(s), %d page(s) with the name\n", hits, pages_with_name);
 }
 
 static int __init altvdo_init(void)
@@ -140,8 +123,7 @@ static int __init altvdo_init(void)
 	pr_info("altvdo: scan %08lx..%08lx needle=\"%s\" do_write=%d\n",
 		phys_base, phys_base + phys_size, needle, do_write);
 
-	find_strings();
-	find_pointers();
+	scan();
 
 	if (do_write && w_addr) {
 		u32 cur = 0;
