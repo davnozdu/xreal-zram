@@ -1,23 +1,31 @@
 /*
- * altdev: reach the live struct typec_altmode of the DP sink by walking the
- * device tree (tcpc platform device -> children), not by scanning RAM.
+ * altdev: reach the live struct typec_altmode of the DP sink through the driver
+ * core (recursive device walk), validate its fields, and rewrite the VDO only
+ * when explicitly asked.
  *
- * Why: value scans (0x405, "port0-partner", DT byte order) kept landing in
- * stack/sysfs buffers, and every blind write has cost a reboot of these glasses.
- * Here the anchor is a real struct device * obtained from the driver core, and
- * the struct fields are validated (svid 0xff01 + vdo 0x00000405 at a fixed
- * distance from it) before anything is touched.
+ * Live topology on these glasses:
+ *   /sys/devices/platform/soc/1204000.i2c2/i2c-2/2-0022/typec/port0/
+ *       port0-partner/port0-partner.0
+ * i.e. platform -> i2c client -> typec port -> partner -> altmode, so a plain
+ * one-level child walk is not enough: recurse (depth limited) from every
+ * platform device and match the altmode device name.
  *
- *   insmod altdev.ko                  report only (default)
- *   insmod altdev.ko do_write=1 vdo_new=0x605
- *                                     rewrite the VDO field in place
+ * Every attribute on the altmode device is read-only (0444), which is why this
+ * has to go through memory at all.  Blind value scans have cost reboots before,
+ * so the anchor is a struct device * obtained from the driver core, and the
+ * write happens only when svid 0xff01 + vdo 0x00000405 sit next to each other
+ * at a fixed distance from it.
  *
- * The module always returns -EAGAIN, so it is never left loaded.
+ *   insmod altdev.ko                     report only (default)
+ *   insmod altdev.ko vdo_new=0x605 do_write=1
+ *
+ * Always returns -EAGAIN, never stays loaded.
  */
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/device.h>
 #include <linux/platform_device.h>
+#include <linux/string.h>
 #include <linux/uaccess.h>
 
 static char want_dev[32] = "port0-partner.0";
@@ -29,9 +37,13 @@ module_param(do_write, int, 0444);
 static unsigned int vdo_new = 0x605;
 module_param(vdo_new, uint, 0444);
 
-#define OLD_VDO	0x00000405u
-#define DP_SVID	0xff01u
-#define SCAN_BACK 0x400
+static int max_depth = 6;
+module_param(max_depth, int, 0444);
+
+#define OLD_VDO		0x00000405u
+#define DP_SVID		0xff01u
+#define SCAN_RANGE	0x600
+#define MAX_PAIRS	8
 
 static struct device *target;
 
@@ -40,97 +52,136 @@ static int rd(unsigned long addr, void *buf, size_t len)
 	return probe_kernel_read(buf, (void *)addr, len);
 }
 
-static int child_probe(struct device *dev, void *data)
+static int name_matches(struct device *dev)
 {
 	const char *n = dev_name(dev);
 
-	if (n && !strncmp(n, want_dev, strlen(want_dev))) {
-		target = dev;
-		pr_info("altdev: FOUND child %s at %px\n", n, dev);
-		return 1;	/* stop iteration */
+	return n && !strncmp(n, want_dev, strlen(want_dev));
+}
+
+static int pair_scan(struct device *dev)
+{
+	unsigned long d = (unsigned long)dev;
+	int i, found = 0;
+
+	for (i = 0; i <= SCAN_RANGE; i += 2) {
+		int dir;
+
+		for (dir = 0; dir < 2; dir++) {
+			unsigned long a = dir ? d + i : d - i;
+			u16 svid = 0;
+			u32 vdo = 0;
+
+			if (rd(a, &svid, sizeof(svid)) || svid != DP_SVID)
+				continue;
+			if (rd(a + 4, &vdo, sizeof(vdo)) || vdo != OLD_VDO)
+				continue;
+
+			pr_info("altdev: PAIR dev%+d svid@%px vdo@%px = 0x%08x\n",
+				dir ? (int)i : -(int)i, (void *)a,
+				(void *)(a + 4), vdo);
+
+			if (do_write) {
+				u32 cur = 0;
+				int rc;
+
+				if (!rd(a + 4, &cur, sizeof(cur)) && cur == OLD_VDO) {
+					rc = probe_kernel_write((void *)(a + 4),
+								&vdo_new,
+								sizeof(vdo_new));
+					pr_info("altdev: wrote 0x%08x at %px (was 0x%08x) rc=%d\n",
+						vdo_new, (void *)(a + 4), cur, rc);
+				}
+			}
+			if (++found >= MAX_PAIRS)
+				return found;
+		}
 	}
-	pr_info("altdev:   child %s\n", n ? n : "(null)");
+	return found;
+}
+
+struct walk_ctx {
+	int depth;
+	int stop;
+	int found;
+};
+
+static int visit(struct device *dev, struct walk_ctx *ctx);
+
+static int visit_cb(struct device *child, void *data)
+{
+	struct walk_ctx *ctx = data;
+
+	if (visit(child, ctx))
+		return 1;	/* stop this level */
 	return 0;
 }
 
-static int plat_probe(struct device *dev, void *data)
+static int visit(struct device *dev, struct walk_ctx *ctx)
 {
-	const char *n = dev_name(dev);
+	struct walk_ctx child_ctx;
 
-	if (!n)
-		return 0;
-	/* the typec port/controller devices carry these names on this SoC */
-	if (!strstr(n, "tcpc") && !strstr(n, "typec") && !strstr(n, "dp"))
-		return 0;
-
-	pr_info("altdev: platform dev %s\n", n);
-	device_for_each_child(dev, NULL, child_probe);
-	if (target)
+	if (ctx->stop)
 		return 1;
+	if (name_matches(dev)) {
+		target = dev;
+		ctx->found = 1;
+		ctx->stop = 1;
+		pr_info("altdev: FOUND %s at %px (depth %d)\n",
+			dev_name(dev), dev, ctx->depth);
+		return 1;
+	}
+	if (ctx->depth >= max_depth)
+		return 0;
+
+	child_ctx.depth = ctx->depth + 1;
+	child_ctx.stop = 0;
+	child_ctx.found = 0;
+	device_for_each_child(dev, &child_ctx, visit_cb);
+	if (child_ctx.found) {
+		ctx->found = 1;
+		ctx->stop = 1;
+		return 1;
+	}
 	return 0;
+}
+
+static int plat_cb(struct device *dev, void *data)
+{
+	struct walk_ctx *ctx = data;
+	struct walk_ctx root;
+
+	root.depth = 0;
+	root.stop = 0;
+	root.found = 0;
+	visit(dev, &root);
+	return root.found ? 1 : 0;
 }
 
 static int __init altdev_init(void)
 {
-	unsigned long d;
-	unsigned long found = 0;
-	int i;
+	struct walk_ctx ctx;
+	int pairs;
 
-	pr_info("altdev: looking for %s (write=%d vdo_new=0x%x)\n",
+	pr_info("altdev: looking for %s, write=%d vdo_new=0x%x\n",
 		want_dev, do_write, vdo_new);
 
-	bus_for_each_dev(&platform_bus_type, NULL, NULL, plat_probe);
+	ctx.depth = 0;
+	ctx.stop = 0;
+	ctx.found = 0;
+	bus_for_each_dev(&platform_bus_type, NULL, &ctx, plat_cb);
+
 	if (!target) {
-		pr_err("altdev: %s not found among tcpc children\n", want_dev);
+		pr_err("altdev: %s not found in the device tree\n", want_dev);
 		return -EAGAIN;
 	}
 
-	d = (unsigned long)target;
-	pr_info("altdev: scanning %d bytes below %px for svid 0x%04x + vdo 0x%08x\n",
-		SCAN_BACK, target, DP_SVID, OLD_VDO);
-
-	for (i = 0; i < SCAN_BACK; i += 2) {
-		u16 svid = 0;
-		u32 vdo = 0;
-		unsigned long svid_addr = d - i;
-		unsigned long vdo_addr = svid_addr + 4;
-		u32 mode_before = 0, mode_after = 0;
-
-		if (rd(svid_addr, &svid, sizeof(svid)))
-			continue;
-		if (svid != DP_SVID)
-			continue;
-		if (rd(vdo_addr, &vdo, sizeof(vdo)))
-			continue;
-		if (vdo != OLD_VDO)
-			continue;
-
-		rd(svid_addr - 4, &mode_before, 4);
-		rd(vdo_addr + 4, &mode_after, 4);
-		pr_info("altdev: candidate: svid@%px (dev-0x%x) vdo@%px = 0x%08x, "
-			"u32 before=0x%x after=0x%x\n",
-			(void *)svid_addr, i, (void *)vdo_addr, vdo,
-			mode_before, mode_after);
-		found = vdo_addr;
-	}
-
-	if (!found) {
-		pr_err("altdev: no svid/vdo pair below %px\n", target);
-		return -EAGAIN;
-	}
-
-	if (do_write) {
-		u32 cur = 0;
-		int rc;
-
-		if (rd(found, &cur, 4) || cur != OLD_VDO) {
-			pr_err("altdev: vdo changed under us (0x%x), not writing\n", cur);
-			return -EAGAIN;
-		}
-		rc = probe_kernel_write((void *)found, &vdo_new, sizeof(vdo_new));
-		pr_info("altdev: wrote 0x%08x at %px (was 0x%08x) rc=%d\n",
-			vdo_new, (void *)found, cur, rc);
-	}
+	pairs = pair_scan(target);
+	if (!pairs)
+		pr_err("altdev: no svid/vdo pair within 0x%x of %px\n",
+		       SCAN_RANGE, target);
+	else
+		pr_info("altdev: %d pair(s) reported\n", pairs);
 
 	return -EAGAIN;
 }
@@ -142,4 +193,4 @@ static void __exit altdev_exit(void)
 module_init(altdev_init);
 module_exit(altdev_exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Find the DP sink altmode object via the driver core and patch its VDO");
+MODULE_DESCRIPTION("Find the DP sink altmode object and patch its VDO");
