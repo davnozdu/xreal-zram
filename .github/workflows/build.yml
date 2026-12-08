@@ -31,17 +31,49 @@ jobs:
           wget -q https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.9.38.tar.xz
           tar xf linux-4.9.38.tar.xz
 
-      - name: Configure (vendor-matching)
+      - name: Configure to match vendor kernel
         run: |
-          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          make -C linux-4.9.38 O="$PWD/out" defconfig
+          set -eu
+          export ARCH=arm64
+          K=linux-4.9.38
+          make -C $K O="$PWD/out" defconfig >/dev/null
           # zram Kconfig does `select CRYPTO_LZO`, which would force lzo into the
           # kernel image. We need it as a separate module, so drop the select.
-          sed -i '/^[[:space:]]*select CRYPTO_LZO[[:space:]]*$/d' linux-4.9.38/drivers/block/zram/Kconfig
-          ./linux-4.9.38/scripts/kconfig/merge_config.sh -m -O out out/.config "$GITHUB_WORKSPACE/config/glasses.fragment"
-          make -C linux-4.9.38 O="$PWD/out" olddefconfig
+          sed -i '/^[[:space:]]*select CRYPTO_LZO[[:space:]]*$/d' $K/drivers/block/zram/Kconfig
+          # Vendor kernel: no cgroups, no THP/compaction, no bsg/integrity/io_trace,
+          # non-preemptible (vermagic has no "preempt"). Those options shift fields in
+          # request_queue/gendisk/bio, so they must match or zram corrupts memory.
+          # Note SCHED_AUTOGROUP selects CGROUPS, TRANSPARENT_HUGEPAGE selects
+          # COMPACTION, SCSI_HISI_SAS selects BLK_DEV_INTEGRITY, SCSI_*_ATTRS select
+          # BLK_DEV_BSG - the selectors must be off too, or olddefconfig re-enables.
+          ./$K/scripts/config --file out/.config \
+            --disable SCHED_AUTOGROUP \
+            --disable TRANSPARENT_HUGEPAGE --disable COMPACTION --disable MIGRATION --disable NUMA \
+            --disable CGROUPS --disable BLK_CGROUP \
+            --disable SCSI --disable SCSI_HISI_SAS --disable SCSI_SAS_ATTRS --disable SCSI_ISCSI_ATTRS \
+            --disable BLK_DEV_BSGLIB --disable BLK_DEV_BSG --disable BLK_DEV_INTEGRITY \
+            --disable BLK_DEV_IO_TRACE --disable FAIL_MAKE_REQUEST \
+            --enable PREEMPT_NONE --disable PREEMPT --disable PREEMPT_VOLUNTARY \
+            --enable MODVERSIONS --enable MODULE_UNLOAD \
+            --module ZSMALLOC --module ZRAM --module CRYPTO_LZO \
+            --enable LZO_COMPRESS --enable LZO_DECOMPRESS --enable SWAP --enable PM
+          make -C $K O="$PWD/out" olddefconfig >/dev/null
+
           echo "=== effective config"
-          grep -E 'CONFIG_(ZRAM|ZSMALLOC|CRYPTO_LZO|LZO_COMPRESS|LZO_DECOMPRESS|MODVERSIONS|PREEMPT|PREEMPT_NONE|CGROUPS|BLK_CGROUP|BLK_DEV_INTEGRITY|BLK_DEV_BSG|BLK_DEV_IO_TRACE|FAIL_MAKE_REQUEST|SMP|PM|MODULE_UNLOAD)=' out/.config
+          grep -E '^CONFIG_(ZRAM|ZSMALLOC|CRYPTO_LZO|LZO_COMPRESS|LZO_DECOMPRESS|MODVERSIONS|PREEMPT_NONE|SMP|PM|MODULE_UNLOAD)=' out/.config
+          fail=0
+          for sym in CGROUPS BLK_CGROUP BLK_DEV_BSG BLK_DEV_INTEGRITY BLK_DEV_IO_TRACE \
+                     COMPACTION TRANSPARENT_HUGEPAGE PREEMPT FAIL_MAKE_REQUEST SCSI; do
+            if grep -q "^CONFIG_$sym=y" out/.config; then
+              echo "MISMATCH: CONFIG_$sym=y must be off to match the vendor kernel"; fail=1
+            fi
+          done
+          for sym in ZRAM ZSMALLOC CRYPTO_LZO; do
+            grep -q "^CONFIG_$sym=m" out/.config || { echo "MISSING: CONFIG_$sym=m"; fail=1; }
+          done
+          grep -q '^CONFIG_PREEMPT_NONE=y' out/.config || { echo "MISSING: PREEMPT_NONE"; fail=1; }
+          grep -q '^CONFIG_MODVERSIONS=y' out/.config || { echo "MISSING: MODVERSIONS"; fail=1; }
+          exit $fail
 
       - name: Build kernel image + modules
         run: |
