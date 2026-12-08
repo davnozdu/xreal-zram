@@ -40,6 +40,8 @@ module_param(vdo_new, uint, 0444);
 static unsigned long wraddr;
 module_param(wraddr, ulong, 0444);
 static unsigned int wrval;
+static int hide_dp;
+module_param(hide_dp, int, 0444);
 module_param(wrval, uint, 0444);
 
 static int dump;
@@ -230,6 +232,36 @@ static int __init altdev_init(void)
 		} else {
 			pr_info("altdev: wraddr %px unreadable\n", (void *)wraddr);
 		}
+	}
+
+	if (hide_dp) {
+		unsigned long b = (unsigned long)target;
+		int i, done = 0;
+
+		/* observed layout: svid (0xff01) then 8 bytes later vdo (0x0405)
+		 * right after the altmode device object; scan a small window and
+		 * only touch a place that matches both values exactly */
+		for (i = 0x40; i <= 0x800 && !done; i += 4) {
+			u32 sv = 0, vd = 0;
+
+			if (rd(b + i, &sv, sizeof(sv)) || rd(b + i + 8, &vd, sizeof(vd)))
+				continue;
+			if (sv != 0x0000ff01 && sv != 0x000001ff)
+				continue;
+			if (vd != 0x00000405 && vd != 0x05040000)
+				continue;
+			pr_info("altdev: hide_dp hit dev+0x%x svid=0x%08x vdo=0x%08x %s\n",
+				i, sv, vd, do_write ? "writing" : "dry-run");
+			if (!do_write)
+				break;
+			probe_kernel_write((void *)(b + i), &(u32){0}, sizeof(u32));
+			probe_kernel_write((void *)(b + i + 8), &(u32){0}, sizeof(u32));
+			pr_info("altdev: hide_dp done at dev+0x%x\n", i);
+			done = 1;
+			break;
+		}
+		if (!done)
+			pr_info("altdev: hide_dp: no svid/vdo pattern found near %px\n", target);
 	}
 
 	pairs = pair_scan(target);
