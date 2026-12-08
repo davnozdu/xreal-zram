@@ -80,10 +80,22 @@ jobs:
           make -C linux-$KVER O="$PWD/out" M="$PWD/offsets" modules >/dev/null
           aarch64-linux-readelf -sW offsets/off.o | awk '$8 ~ /^(off|sz)_/ {printf "%-24s %5d 0x%x\n", $8, $3-1, $3-1}'
 
+      - name: Layout probe for the device (read-only, load-and-refuse)
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          mkdir -p tl && cp probe/tlayout.c tl/ && echo 'obj-m := tlayout.o' > tl/Makefile
+          make -C linux-$KVER O="$PWD/out" M="$PWD/tl" modules >/dev/null
+          mkdir -p dist/kmods && cp tl/tlayout.ko dist/kmods/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tlayout
+          path: tl/tlayout.ko
+
       - name: ABI gate (compile-time offsets vs vendor modules) + probes
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          echo 'obj-m := abigate.o tprobe.o' > probe/Makefile
+          echo 'obj-m := abigate.o tprobe.o tlayout.o' > probe/Makefile
           make -C linux-$KVER O="$PWD/out" M="$PWD/probe" HOSTCFLAGS="-fcommon" modules
 
       - name: WireGuard (wireguard-linux-compat, out of tree)
