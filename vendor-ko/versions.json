@@ -1,0 +1,27 @@
+{
+ "ar_osal.ko": {
+  "vermagic": "4.9.38 SMP mod_unload modversions aarch64",
+  "depends": "",
+  "versions": []
+ },
+ "ar_pwm.ko": {
+  "vermagic": "4.9.38 SMP mod_unload modversions aarch64",
+  "depends": "",
+  "versions": []
+ },
+ "camera_timestamp.ko": {
+  "vermagic": "4.9.38 SMP mod_unload modversions aarch64",
+  "depends": "",
+  "versions": []
+ },
+ "sony_oled_drv.ko": {
+  "vermagic": "4.9.38 SMP mod_unload modversions aarch64",
+  "depends": "",
+  "versions": []
+ },
+ "trace-irqoff-us.ko": {
+  "vermagic": "4.9.38 SMP mod_unload modversions aarch64",
+  "depends": "",
+  "versions": []
+ }
+}

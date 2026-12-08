@@ -21,7 +21,10 @@ jobs:
           cd /opt
           sudo wget -q https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz -O tc.tar.xz
           sudo tar xf tc.tar.xz
-          echo "/opt/x86_64-gcc-7.5.0-nolibc/aarch64-linux/bin" >> "$GITHUB_PATH"
+          tcbin="$(dirname "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc | head -1)")"
+          echo "toolchain bin: $tcbin"
+          test -x "$tcbin/aarch64-linux-gcc"
+          echo "$tcbin" >> "$GITHUB_PATH"
 
       - name: Vanilla 4.9.38 source
         run: |
@@ -43,7 +46,11 @@ jobs:
       - name: Build kernel image + modules
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          make -C linux-4.9.38 O="$PWD/out" -j"$(nproc)" modules
+          # host gcc 11+ defaults to -fno-common; 4.9's pre-generated dtc lexer
+          # defines yylloc twice and fails to link without it.
+          make -C linux-4.9.38 O="$PWD/out" -j"$(nproc)" \
+            HOSTCFLAGS="-Wall -Wmissing-prototypes -Wstrict-prototypes -O2 -fomit-frame-pointer -std=gnu89 -fcommon" \
+            modules
 
       - name: Collect
         run: |
