@@ -1,8 +1,14 @@
-name: zram-kmod
+name: kmods
 
 on:
   push:
   workflow_dispatch:
+
+env:
+  KVER: 4.9.38
+  WG_COMPAT: v1.0.20220627
+  WG_TOOLS: v1.0.20210914
+  IPROUTE2: 6.1.0
 
 jobs:
   build:
@@ -11,166 +17,124 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache toolchain + kernel tree
+      - name: Cache downloads (tarballs only, the tree is re-extracted and patched every run)
         uses: actions/cache@v4
         with:
-          path: |
-            linux-4.9.38.tar.xz
-            linux-4.9.38
-            out
-          key: kbuild-${{ hashFiles('config/vendor-4.9.38.config') }}-v2
+          path: dl
+          key: dl-${{ env.KVER }}-${{ env.WG_COMPAT }}-${{ env.WG_TOOLS }}-${{ env.IPROUTE2 }}-v1
 
       - name: Host deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison flex libssl-dev xz-utils wget make cpio
+          sudo apt-get install -y -qq bc bison flex libssl-dev xz-utils wget make cpio gcc-aarch64-linux-gnu
 
-      - name: Cross toolchain (gcc 7.5.0 nolibc aarch64, same major as vendor)
+      - name: Downloads
         run: |
-          if [ ! -x "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc 2>/dev/null | head -1)" ]; then
-            cd /opt
-            sudo wget -q https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz -O tc.tar.xz
-            sudo tar xf tc.tar.xz
-          fi
+          set -e
+          mkdir -p dl && cd dl
+          get() { [ -s "$2" ] || wget -q "$1" -O "$2"; }
+          get https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz linux.tar.xz
+          get https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz tc.tar.xz
+          get https://git.zx2c4.com/wireguard-linux-compat/snapshot/wireguard-linux-compat-${WG_COMPAT#v}.tar.xz wgc.tar.xz
+          get https://git.zx2c4.com/wireguard-tools/snapshot/wireguard-tools-${WG_TOOLS#v}.tar.xz wgt.tar.xz
+          get https://mirrors.edge.kernel.org/pub/linux/utils/net/iproute2/iproute2-$IPROUTE2.tar.xz iproute2.tar.xz
+          ls -l
+
+      - name: Cross toolchain (gcc 7.5.0 nolibc aarch64, same as vendor)
+        run: |
+          sudo tar -C /opt -xf dl/tc.tar.xz
           tcbin="$(dirname "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc | head -1)")"
-          echo "toolchain bin: $tcbin"
           test -x "$tcbin/aarch64-linux-gcc"
           echo "$tcbin" >> "$GITHUB_PATH"
 
-      - name: Vanilla 4.9.38 source
+      - name: Kernel tree + vendor-ABI patches
         run: |
-          [ -f linux-4.9.38.tar.xz ] || wget -q https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.9.38.tar.xz
-          [ -d linux-4.9.38 ] || tar xf linux-4.9.38.tar.xz
-
-      - name: Configure from the vendor config extracted from the boot image
-        run: |
-          set -eu
-          export ARCH=arm64
-          K=linux-4.9.38
-          mkdir -p out
-          # config/vendor-4.9.38.config is the real /proc/config.gz of the glasses,
-          # recovered from the IKCONFIG blob inside the boot partition. Same tree
-          # (vanilla 4.9.38 + vendor drivers), so struct layouts match exactly.
-          cp config/vendor-4.9.38.config out/.config
-          # zram's Kconfig does `select CRYPTO_LZO`, which would bake lzo into the
-          # image; we want it as its own module, so drop the select line.
+          set -e
+          tar xf dl/linux.tar.xz
+          K=linux-$KVER
+          # vendor kernel = 4.9.38 + arm64 THREAD_INFO_IN_TASK series from v4.10
+          python3 patches/thread_info_in_task.py $K
+          # zram's Kconfig would `select CRYPTO_LZO` into the image; keep lzo a module
           sed -i '/^[[:space:]]*select CRYPTO_LZO[[:space:]]*$/d' $K/drivers/block/zram/Kconfig
-          # Only additions: the three modules we ship. LZO_COMPRESS/DECOMPRESS are
-          # already =y in the vendor config, so lzo.ko can link against them.
-          ./$K/scripts/config --file out/.config \
-            --module ZSMALLOC --module ZRAM --module CRYPTO_LZO
+
+      - name: Configure (vendor config + modules.fragment) and config gate
+        run: |
+          set -e
+          export ARCH=arm64
+          K=linux-$KVER
+          mkdir -p out
+          cat config/vendor-$KVER.config config/modules.fragment > out/.config
           make -C $K O="$PWD/out" olddefconfig >/dev/null
+          python3 tools/config_gate.py config/vendor-$KVER.config out/.config config/allowed-new-y.txt $K
 
-          echo "=== effective config"
-          grep -E '^CONFIG_(ZRAM|ZSMALLOC|CRYPTO_LZO|LZO_COMPRESS|LZO_DECOMPRESS|MODVERSIONS|PREEMPT_NONE|SMP|PM|MODULE_UNLOAD|MODULE_FORCE_LOAD)=' out/.config
-          fail=0
-          for sym in CGROUPS COMPACTION TRANSPARENT_HUGEPAGE BLK_DEV_BSG BLK_DEV_INTEGRITY PREEMPT; do
-            grep -q "^CONFIG_$sym=y" out/.config && { echo "MISMATCH: CONFIG_$sym=y"; fail=1; }
-          done
-          for sym in ZRAM ZSMALLOC CRYPTO_LZO; do
-            grep -q "^CONFIG_$sym=m" out/.config || { echo "MISSING: CONFIG_$sym=m"; fail=1; }
-          done
-          grep -q '^CONFIG_LZO_COMPRESS=y' out/.config || { echo "MISSING: LZO_COMPRESS=y"; fail=1; }
-          exit $fail
-
-      - name: Patch - keep current out of the hot paths (vendor task_struct differs)
-        run: |
-          # Measured on the device: vendor kernel resolves `current` as sp_el0
-          # directly and its task_struct offsets differ from vanilla 4.9.38
-          # (comm 1304 vs 1288).  Anything touching current->pagefault_disabled
-          # therefore dereferences garbage.  arm64 has no highmem, so
-          # page_address() replaces kmap_atomic()/kunmap_atomic() losslessly and
-          # drops pagefault_disable()/enable() out of zsmalloc entirely.
-          for f in mm/zsmalloc.c drivers/block/zram/zram_drv.c; do
-            src="linux-4.9.38/$f"
-            grep -q "define zs_local_kmap" "$src" || sed -i 's|^#include <linux/highmem.h>|#include <linux/highmem.h>\n#define zs_local_kmap(p) page_address(p)\n#define zs_local_kunmap(a) do { } while (0)|' "$src"
-            sed -i 's/\bkmap_atomic(/zs_local_kmap(/g; s/\bkunmap_atomic(/zs_local_kunmap(/g' "$src"
-          done
-          sed -i 's/^\tpagefault_disable();/\t(void)0;/; s/^\tpagefault_enable();/\t(void)0;/' linux-4.9.38/mm/zsmalloc.c
-          sed -i 's/task_pid_nr(current),/0,/; s/\t\t\tcurrent->comm,/\t\t\t"zram",/' linux-4.9.38/drivers/block/zram/zram_drv.c
-          echo "--- patched sites:"
-          grep -n "zs_local_kmap\|pagefault_disable\|pagefault_enable" linux-4.9.38/mm/zsmalloc.c | head -12
-          grep -n "kmap_atomic\|current->" linux-4.9.38/drivers/block/zram/zram_drv.c | head -8
-
-      - name: Build kernel image + modules
+      - name: Build modules
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          # host gcc 11+ defaults to -fno-common; 4.9's pre-generated dtc lexer
-          # defines yylloc twice and fails to link without it.
-          make -C linux-4.9.38 O="$PWD/out" -j"$(nproc)" \
-            HOSTCFLAGS="-Wall -Wmissing-prototypes -Wstrict-prototypes -O2 -fomit-frame-pointer -std=gnu89 -fcommon" \
-            modules
+          make -C linux-$KVER O="$PWD/out" -j"$(nproc)" \
+            HOSTCFLAGS="-O2 -std=gnu89 -fcommon" modules
 
-      - name: CRC report (informational)
-        run: |
-          # 4.9 writes only module exports into Module.symvers, so the kernel's own
-          # CRC table is not in this file - the numeric comparison is limited to
-          # symbols exported by modules. Keep it as a report, not a gate; the real
-          # gate is the ABI probe below (struct size/offsets vs the running kernel).
-          python3 tools/compare_crc.py out/Module.symvers vendor-ko/versions.json | tee crc-report.txt || true
-
-      - name: ABI probe (struct sizes/offsets of our build)
+      - name: ABI gate (compile-time offsets vs vendor modules) + probes
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          mkdir -p abiprobe
-          cat > abiprobe/abi.c <<'EOF'
-          #include <linux/module.h>
-          #include <linux/blkdev.h>
-          #include <linux/genhd.h>
-          #include <linux/bio.h>
-          char abi_sz_request_queue[sizeof(struct request_queue)];
-          char abi_off_queuedata[offsetof(struct request_queue, queuedata)];
-          char abi_off_bio_split[offsetof(struct request_queue, bio_split)];
-          char abi_off_limits[offsetof(struct request_queue, limits)];
-          char abi_off_queue_flags[offsetof(struct request_queue, queue_flags)];
-          char abi_sz_gendisk[sizeof(struct gendisk)];
-          char abi_off_part0[offsetof(struct gendisk, part0)];
-          char abi_off_gendisk_queue[offsetof(struct gendisk, queue)];
-          char abi_off_private_data[offsetof(struct gendisk, private_data)];
-          char abi_sz_bio[sizeof(struct bio)];
-          char abi_sz_page[sizeof(struct page)];
-          EOF
-          echo 'obj-m := abi.o' > abiprobe/Makefile
-          make -C linux-4.9.38 O="$PWD/out" M="$PWD/abiprobe" modules >/dev/null
-          echo "=== our build (bytes)"
-          aarch64-linux-readelf -sW abiprobe/abi.ko | grep -E ' abi_' | awk '{printf "%-28s %s\n", $8, $3}'
-          echo "=== vendor, from the running kernel"
-          echo "request_queue object_size = 1896   (/sys/kernel/slab/request_queue/object_size)"
+          echo 'obj-m := abigate.o tprobe.o' > probe/Makefile
+          make -C linux-$KVER O="$PWD/out" M="$PWD/probe" HOSTCFLAGS="-fcommon" modules
 
-      - name: Build zsmalloc probe module
+      - name: WireGuard (wireguard-linux-compat, out of tree)
         run: |
+          set -e
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          make -C linux-4.9.38 O="$PWD/out" M="$PWD/probe" \
+          tar xf dl/wgc.tar.xz
+          make -C linux-$KVER O="$PWD/out" M="$PWD/wireguard-linux-compat-${WG_COMPAT#v}/src" \
             HOSTCFLAGS="-fcommon" modules
 
-      - name: Annotated disassembly of zs_malloc (source interleaved)
+      - name: v4l2loopback (out of tree; /dev/videoN fed from the vendor camera)
+        continue-on-error: true
         run: |
+          set -e
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
-          make -C linux-4.9.38 O="$PWD/out" KCFLAGS=-g mm/zsmalloc.o \
-            HOSTCFLAGS="-fcommon" >/dev/null 2>&1 || true
-          aarch64-linux-objdump -dS out/mm/zsmalloc.o > disasm-zsmalloc.txt
-          grep -A3 -B3 " 6e0" disasm-zsmalloc.txt | head -40 || true
+          [ -s dl/v4l2loopback.tar.gz ] || wget -q https://github.com/umlaeute/v4l2loopback/archive/refs/tags/v0.12.7.tar.gz -O dl/v4l2loopback.tar.gz
+          tar xzf dl/v4l2loopback.tar.gz
+          make -C linux-$KVER O="$PWD/out" M="$PWD/v4l2loopback-0.12.7" HOSTCFLAGS="-fcommon" modules
+
+      - name: Userspace - wg and ip (static, aarch64)
+        run: |
+          set -e
+          CC=aarch64-linux-gnu-gcc
+          tar xf dl/wgt.tar.xz
+          make -C wireguard-tools-${WG_TOOLS#v}/src CC=$CC LDFLAGS=-static WITH_WGQUICK=no wg
+          tar xf dl/iproute2.tar.xz
+          cd iproute2-$IPROUTE2
+          PKG_CONFIG=/bin/false CC=$CC ./configure >/dev/null
+          sed -i -E 's/^(HAVE_(ELF|SELINUX|MNL|CAP|BERKELEY_DB|LIBBSD|ATM)|TC_CONFIG_ATM)[^=]*:?=.*$//' config.mk
+          make CC=$CC -C lib -j"$(nproc)"
+          make CC=$CC LDFLAGS=-static -C ip -j"$(nproc)" ip
+          file ip/ip
 
       - name: Collect
         run: |
           set -e
-          mkdir -p dist
-          cp out/drivers/block/zram/zram.ko dist/
-          cp out/mm/zsmalloc.ko dist/
-          cp out/crypto/lzo.ko dist/
-          cp probe/zsprobe.ko dist/
-          cp probe/tprobe.ko dist/
-          cp out/Module.symvers dist/Module.symvers
-          cp disasm-zsmalloc.txt dist/ 2>/dev/null || true
-          for f in dist/*.ko; do
-            echo "--- $f"
-            strings "$f" | grep -m1 '^vermagic='
-            strings "$f" | grep -m1 '^depends='
-            ls -l "$f"
-          done
-          sha256sum dist/*.ko | tee dist/SHA256SUMS
+          mkdir -p dist/kmods dist/bin dist/scripts
+          find out -name '*.ko' -exec cp {} dist/kmods/ \;
+          cp probe/abigate.ko probe/tprobe.ko dist/kmods/
+          cp wireguard-linux-compat-*/src/wireguard.ko dist/kmods/
+          cp v4l2loopback-*/v4l2loopback.ko dist/kmods/ 2>/dev/null || echo 'no v4l2loopback'
+          for f in dist/kmods/*.ko; do aarch64-linux-strip --strip-debug "$f"; done
+          cp wireguard-tools-*/src/wg iproute2-*/ip/ip dist/bin/
+          aarch64-linux-gnu-strip dist/bin/*
+          cp scripts/*.sh dist/scripts/
+          # dependency table for scripts/kmod.sh: "<name> <dep,dep>"
+          for f in dist/kmods/*.ko; do
+            n=$(basename "$f" .ko)
+            d=$(strings "$f" | sed -n 's/^depends=//p' | head -1)
+            echo "$n $d"
+          done | sort > dist/kmods/deps.txt
+          cat dist/kmods/deps.txt
+          for f in dist/kmods/*.ko; do strings "$f" | grep -m1 '^vermagic=' | sed "s|^|$(basename $f): |"; done
+          cp out/.config dist/kmods/build.config
+          (cd dist && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+          du -sh dist/*
 
       - uses: actions/upload-artifact@v4
         with:
-          name: zram-kmod-4.9.38
+          name: xreal-kmods-${{ env.KVER }}
           path: dist/
