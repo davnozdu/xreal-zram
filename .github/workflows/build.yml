@@ -124,6 +124,14 @@ jobs:
           make -C linux-4.9.38 O="$PWD/out" M="$PWD/probe" \
             HOSTCFLAGS="-fcommon" modules
 
+      - name: Annotated disassembly of zs_malloc (source interleaved)
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          make -C linux-4.9.38 O="$PWD/out" KCFLAGS=-g mm/zsmalloc.o \
+            HOSTCFLAGS="-fcommon" >/dev/null 2>&1 || true
+          aarch64-linux-objdump -dS out/mm/zsmalloc.o > disasm-zsmalloc.txt
+          grep -A3 -B3 " 6e0" disasm-zsmalloc.txt | head -40 || true
+
       - name: Collect
         run: |
           set -e
@@ -133,6 +141,7 @@ jobs:
           cp out/crypto/lzo.ko dist/
           cp probe/zsprobe.ko dist/
           cp out/Module.symvers dist/Module.symvers
+          cp disasm-zsmalloc.txt dist/ 2>/dev/null || true
           for f in dist/*.ko; do
             echo "--- $f"
             strings "$f" | grep -m1 '^vermagic='
