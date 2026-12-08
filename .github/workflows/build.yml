@@ -129,6 +129,18 @@ jobs:
           make CC=$CC LDFLAGS=-static -C ip -j"$(nproc)" ip
           file ip/ip
 
+      - name: Userspace - iperf3 (static, aarch64) for USB/network throughput tests
+        continue-on-error: true
+        run: |
+          set -e
+          [ -s dl/iperf3.tar.gz ] || curl -fsSL --retry 5 https://github.com/esnet/iperf/releases/download/3.17.1/iperf-3.17.1.tar.gz -o dl/iperf3.tar.gz
+          tar xzf dl/iperf3.tar.gz
+          cd iperf-3.17.1
+          ./configure --host=aarch64-linux-gnu CC=aarch64-linux-gnu-gcc --enable-static --disable-shared \
+            --without-openssl --without-sctp LDFLAGS=-static >/dev/null
+          make -j"$(nproc)" >/dev/null
+          aarch64-linux-gnu-strip src/iperf3 && file src/iperf3
+
       - name: Collect
         run: |
           set -e
@@ -139,6 +151,7 @@ jobs:
           cp v4l2loopback-*/v4l2loopback.ko dist/kmods/ 2>/dev/null || echo 'no v4l2loopback'
           for f in dist/kmods/*.ko; do aarch64-linux-strip --strip-debug "$f"; done
           cp wireguard-tools-*/src/wg iproute2-*/ip/ip dist/bin/
+          cp iperf-*/src/iperf3 dist/bin/ 2>/dev/null || echo 'no iperf3'
           aarch64-linux-gnu-strip dist/bin/*
           cp scripts/*.sh dist/scripts/
           # dependency table for scripts/kmod.sh: "<name> <dep,dep>"
