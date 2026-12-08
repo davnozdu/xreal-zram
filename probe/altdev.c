@@ -37,6 +37,11 @@ module_param(do_write, int, 0444);
 static unsigned int vdo_new = 0x605;
 module_param(vdo_new, uint, 0444);
 
+static unsigned long wraddr;
+module_param(wraddr, ulong, 0444);
+static unsigned int wrval;
+module_param(wrval, uint, 0444);
+
 static int dump;
 module_param(dump, int, 0444);
 
@@ -211,6 +216,19 @@ static int __init altdev_init(void)
 				break;
 			pr_info("altdev: %+5d %08x %08x %08x %08x\n",
 				k * 16, w[0], w[1], w[2], w[3]);
+		}
+	}
+
+	if (wraddr) {
+		u32 old = 0;
+		int rc;
+
+		if (!rd(wraddr, &old, sizeof(old))) {
+			rc = do_write ? probe_kernel_write((void *)wraddr, &wrval, sizeof(wrval)) : -EPERM;
+			pr_info("altdev: wraddr %px was 0x%08x -> 0x%08x rc=%d\n",
+				(void *)wraddr, old, wrval, rc);
+		} else {
+			pr_info("altdev: wraddr %px unreadable\n", (void *)wraddr);
 		}
 	}
 
