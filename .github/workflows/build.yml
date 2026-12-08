@@ -73,6 +73,25 @@ jobs:
           grep -q '^CONFIG_LZO_COMPRESS=y' out/.config || { echo "MISSING: LZO_COMPRESS=y"; fail=1; }
           exit $fail
 
+      - name: Patch - keep current out of the hot paths (vendor task_struct differs)
+        run: |
+          # Measured on the device: vendor kernel resolves `current` as sp_el0
+          # directly and its task_struct offsets differ from vanilla 4.9.38
+          # (comm 1304 vs 1288).  Anything touching current->pagefault_disabled
+          # therefore dereferences garbage.  arm64 has no highmem, so
+          # page_address() replaces kmap_atomic()/kunmap_atomic() losslessly and
+          # drops pagefault_disable()/enable() out of zsmalloc entirely.
+          for f in mm/zsmalloc.c drivers/block/zram/zram_drv.c; do
+            src="linux-4.9.38/$f"
+            sed -i 's/\bkmap_atomic(/zs_local_kmap(/g; s/\bkunmap_atomic(/zs_local_kunmap(/g' "$src"
+            grep -q zs_local_kmap "$src" || sed -i 's|^#include <linux/highmem.h>|#include <linux/highmem.h>\n#define zs_local_kmap(p) page_address(p)\n#define zs_local_kunmap(a) do { } while (0)|' "$src"
+          done
+          sed -i 's/^\tpagefault_disable();/\t\/* pagefault_disable(); *\//; s/^\tpagefault_enable();/\t\/* pagefault_enable(); *\//' linux-4.9.38/mm/zsmalloc.c
+          sed -i 's/task_pid_nr(current),/0,/; s/\t\t\tcurrent->comm,/\t\t\t"zram",/' linux-4.9.38/drivers/block/zram/zram_drv.c
+          echo "--- patched sites:"
+          grep -n "zs_local_kmap\|pagefault_disable\|pagefault_enable" linux-4.9.38/mm/zsmalloc.c | head -12
+          grep -n "kmap_atomic\|current->" linux-4.9.38/drivers/block/zram/zram_drv.c | head -8
+
       - name: Build kernel image + modules
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
