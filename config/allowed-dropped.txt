@@ -1,0 +1,14 @@
+# Опции, которые у вендора =y, а в ванильном дереве выпадают: их включают
+# `select` из вендорских драйверов (которых в ванильном дереве нет).
+# Проверено: ни одна не меняет раскладку структур, которые используют наши
+# модули (только наличие функций/драйверов, вызываемых через экспорт).
+BOOTPARAM_HARDLOCKUP_PANIC_VALUE   # вендорский HARDLOCKUP_DETECTOR_OTHER_CPU
+NMI_LOG_BUF_SHIFT                  # то же (printk_nmi - функции, не структуры)
+PRINTK_NMI
+CRYPTO_DEV_PICOXCELL               # драйвер железного крипто
+DMA_VIRTUAL_CHANNELS               # библиотека для DMA-драйверов
+GENERIC_IRQ_CHIP                   # библиотека для irqchip-драйверов
+HWSPINLOCK                         # вендорский HWSPINLOCK_ARTOSYN
+IIO_TRIGGERED_BUFFER               # IMU-драйвер inv_mpu
+MMC_SDHCI_IO_ACCESSORS             # sdhci-драйвер вендора
+SG_SPLIT                           # select из вендорского MMC

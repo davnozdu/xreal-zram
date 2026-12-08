@@ -17,6 +17,7 @@ import re
 import sys
 
 vendor_p, out_p, allow_p, ksrc = sys.argv[1:5]
+dropped_p = sys.argv[5] if len(sys.argv) > 5 else None
 
 
 def load(p):
@@ -33,7 +34,12 @@ def load(p):
 
 
 vendor, out = load(vendor_p), load(out_p)
-allow = [l.strip() for l in open(allow_p) if l.strip() and not l.startswith("#")]
+def names(p):
+    return [l.split("#")[0].strip() for l in open(p) if l.split("#")[0].strip()]
+
+
+allow = names(allow_p)
+dropped = set(names(dropped_p)) if dropped_p else set()
 known = set()
 for kc in pathlib.Path(ksrc).rglob("Kconfig*"):
     for m in re.finditer(r"^\s*(?:menu)?config\s+([A-Z0-9_]+)", kc.read_text(errors="replace"), re.M):
@@ -46,6 +52,10 @@ for sym, v in sorted(vendor.items()):
         continue
     if v == "n" and o == "m":
         continue  # наши модули
+    if v == "n" and o == "y" and any(fnmatch.fnmatch(sym, a) for a in allow):
+        continue  # разрешённые меню/подопции
+    if sym in dropped and o == "n":
+        continue  # вендорские select-цепочки, см. allowed-dropped.txt
     bad.append(f"CHANGED  {sym}: vendor={v} ours={o}")
 for sym, o in sorted(out.items()):
     if sym in vendor or o in ("n", "m"):

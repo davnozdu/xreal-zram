@@ -66,7 +66,7 @@ jobs:
           mkdir -p out
           cat config/vendor-$KVER.config config/modules.fragment > out/.config
           make -C $K O="$PWD/out" olddefconfig >/dev/null
-          python3 tools/config_gate.py config/vendor-$KVER.config out/.config config/allowed-new-y.txt $K
+          python3 tools/config_gate.py config/vendor-$KVER.config out/.config config/allowed-new-y.txt $K config/allowed-dropped.txt
 
       - name: Build modules
         run: |
