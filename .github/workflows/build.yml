@@ -83,10 +83,10 @@ jobs:
           # drops pagefault_disable()/enable() out of zsmalloc entirely.
           for f in mm/zsmalloc.c drivers/block/zram/zram_drv.c; do
             src="linux-4.9.38/$f"
+            grep -q "define zs_local_kmap" "$src" || sed -i 's|^#include <linux/highmem.h>|#include <linux/highmem.h>\n#define zs_local_kmap(p) page_address(p)\n#define zs_local_kunmap(a) do { } while (0)|' "$src"
             sed -i 's/\bkmap_atomic(/zs_local_kmap(/g; s/\bkunmap_atomic(/zs_local_kunmap(/g' "$src"
-            grep -q zs_local_kmap "$src" || sed -i 's|^#include <linux/highmem.h>|#include <linux/highmem.h>\n#define zs_local_kmap(p) page_address(p)\n#define zs_local_kunmap(a) do { } while (0)|' "$src"
           done
-          sed -i 's/^\tpagefault_disable();/\t\/* pagefault_disable(); *\//; s/^\tpagefault_enable();/\t\/* pagefault_enable(); *\//' linux-4.9.38/mm/zsmalloc.c
+          sed -i 's/^\tpagefault_disable();/\t(void)0;/; s/^\tpagefault_enable();/\t(void)0;/' linux-4.9.38/mm/zsmalloc.c
           sed -i 's/task_pid_nr(current),/0,/; s/\t\t\tcurrent->comm,/\t\t\t"zram",/' linux-4.9.38/drivers/block/zram/zram_drv.c
           echo "--- patched sites:"
           grep -n "zs_local_kmap\|pagefault_disable\|pagefault_enable" linux-4.9.38/mm/zsmalloc.c | head -12
