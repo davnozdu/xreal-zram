@@ -1,0 +1,38 @@
+name: config-check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cfg:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bc bison flex libssl-dev xz-utils wget make
+
+      - name: source
+        run: |
+          wget -q https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.9.38.tar.xz
+          tar xf linux-4.9.38.tar.xz
+
+      - name: configure, step by step
+        run: |
+          export ARCH=arm64
+          K=linux-4.9.38
+          show() { echo "-- $1"; grep -E '^CONFIG_(CGROUPS|BLK_CGROUP|BLK_DEV_BSG|BLK_DEV_INTEGRITY|PREEMPT|PREEMPT_NONE|MODVERSIONS|ZRAM|ZSMALLOC|CRYPTO_LZO)' out/.config || echo "(none)"; }
+          make -C $K O="$PWD/out" defconfig >/dev/null
+          show "after defconfig"
+          ./$K/scripts/kconfig/merge_config.sh -m -O out out/.config "$GITHUB_WORKSPACE/config/glasses.fragment" | tail -5
+          show "after merge"
+          grep -n 'CGROUPS' out/.config | head -3
+          make -C $K O="$PWD/out" olddefconfig
+          show "after olddefconfig"
+          echo "== try scripts/config"
+          ./$K/scripts/config --file out/.config --disable CGROUPS --disable BLK_CGROUP --disable BLK_DEV_BSG --disable BLK_DEV_INTEGRITY --disable BLK_DEV_IO_TRACE --disable FAIL_MAKE_REQUEST --enable PREEMPT_NONE --disable PREEMPT --disable PREEMPT_VOLUNTARY
+          show "after scripts/config (before sync)"
+          make -C $K O="$PWD/out" olddefconfig >/dev/null
+          show "after olddefconfig again"
+          echo "== which kconfig target exists in 4.9"
+          grep -n "^olddefconfig" $K/Makefile
