@@ -74,6 +74,12 @@ jobs:
           make -C linux-$KVER O="$PWD/out" -j"$(nproc)" \
             HOSTCFLAGS="-O2 -std=gnu89 -fcommon" modules
 
+      - name: task_struct offsets of our build (diagnostics)
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          make -C linux-$KVER O="$PWD/out" M="$PWD/offsets" modules >/dev/null
+          aarch64-linux-readelf -sW offsets/off.o | awk '$8 ~ /^(off|sz)_/ {printf "%-24s %5d 0x%x\n", $8, $3-1, $3-1}'
+
       - name: ABI gate (compile-time offsets vs vendor modules) + probes
         run: |
           export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
