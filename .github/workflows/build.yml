@@ -15,11 +15,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            /opt/gcc-7.5.0-nolibc
             linux-4.9.38.tar.xz
             linux-4.9.38
             out
-          key: kbuild-${{ hashFiles('config/vendor-4.9.38.config') }}-v1
+          key: kbuild-${{ hashFiles('config/vendor-4.9.38.config') }}-v2
 
       - name: Host deps
         run: |
