@@ -129,4 +129,16 @@ edit("arch/arm64/include/asm/smp.h",
 edit("arch/arm64/kernel/asm-offsets.c",
      lambda s: re.sub(r"^\s*DEFINE\(TI_(TASK|CPU),.*\n", "", s, flags=re.M))
 
+# 7. Vendor's own insert: two u64 right after real_start_time (16 bytes).
+#    Measured on the live kernel with probe/tlayout.c (insmod task):
+#      +0x488 start_time (mono ns)   +0x490 real_start_time (boot ns)
+#      +0x498 a third ns timestamp   +0x4a0 a ns duration      <- not in vanilla
+#      +0x4a8 min_flt (=94)  ...  +0x4d0 cpu_timers (empty lists)
+#    Everything after it (cred 0x510, comm 0x518, sysvshm 0x538, pending 0x588)
+#    is vanilla + 16.  We only need the size and position, not the meaning.
+edit("include/linux/sched.h",
+     sub1(r"(\tu64 real_start_time;[^\n]*\n)",
+          r"\1\tu64 __vendor_ts;\t\t/* XREAL vendor insert, see tlayout */\n"
+          r"\tu64 __vendor_dur;\n"))
+
 print("thread_info_in_task: done")

@@ -28,6 +28,16 @@
 #define V_MM		0x2a8
 #define V_PID		0x358
 #define V_COMM		0x518
+/* measured on the live kernel with tlayout.ko (self-pointers, timestamps) */
+#define V_TGID		0x35c
+#define V_GROUP_LEADER	0x390
+#define V_THREAD_NODE	0x410
+#define V_START_TIME	0x488
+#define V_MIN_FLT	0x4a8
+#define V_CPU_TIMERS	0x4d0
+#define V_CRED		0x510
+#define V_SYSVSHM	0x538
+#define V_PENDING	0x588
 
 #define OFF(m) offsetof(struct task_struct, m)
 
@@ -38,6 +48,15 @@ static inline void static_assert_ti(void)
 	BUILD_BUG_ON(OFF(mm) != V_MM);
 	BUILD_BUG_ON(OFF(pid) != V_PID);
 	BUILD_BUG_ON(OFF(comm) != V_COMM);
+	BUILD_BUG_ON(OFF(tgid) != V_TGID);
+	BUILD_BUG_ON(OFF(group_leader) != V_GROUP_LEADER);
+	BUILD_BUG_ON(OFF(thread_node) != V_THREAD_NODE);
+	BUILD_BUG_ON(OFF(start_time) != V_START_TIME);
+	BUILD_BUG_ON(OFF(min_flt) != V_MIN_FLT);
+	BUILD_BUG_ON(OFF(cpu_timers) != V_CPU_TIMERS);
+	BUILD_BUG_ON(OFF(cred) != V_CRED);
+	BUILD_BUG_ON(OFF(sysvshm) != V_SYSVSHM);
+	BUILD_BUG_ON(OFF(pending) != V_PENDING);
 }
 
 static unsigned long rd_sp_el0(void)
