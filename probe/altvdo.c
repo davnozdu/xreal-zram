@@ -51,7 +51,7 @@ module_param(do_write, int, 0444);
 #define MAX_PAGE	8
 
 static u8 page[PAGE_SZ] __aligned(8);
-static u8 pat[8], pat2[8];
+static u8 pat_dt[8], pat2_dt[8];
 static size_t pat_len, pat2_len;
 
 static int hexval(char c)
@@ -116,15 +116,15 @@ static void scan(void)
 			continue;
 		if (find(page, PAGE_SZ, (const u8 *)needle, strlen(needle), 0) == (size_t)-1)
 			continue;
-		at = find(page, PAGE_SZ, pat, pat_len, 0);
+		at = find(page, PAGE_SZ, pat_dt, pat_len, 0);
 		while (at != (size_t)-1 && np < 4) {
 			np++;
-			at = find(page, PAGE_SZ, pat, pat_len, at + 1);
+			at = find(page, PAGE_SZ, pat_dt, pat_len, at + 1);
 		}
-		at = find(page, PAGE_SZ, pat2, pat2_len, 0);
+		at = find(page, PAGE_SZ, pat2_dt, pat2_len, 0);
 		while (at != (size_t)-1 && np2 < 4) {
 			np2++;
-			at = find(page, PAGE_SZ, pat2, pat2_len, at + 1);
+			at = find(page, PAGE_SZ, pat2_dt, pat2_len, at + 1);
 		}
 		pages++;
 		pr_info("altvdo: page %08lx: name yes, pat(%s) x%d, pat2(%s) x%d\n",
@@ -134,7 +134,7 @@ static void scan(void)
 		if (dumped >= MAX_PAGE)
 			continue;
 		dumped++;
-		at = find(page, PAGE_SZ, pat, pat_len, 0);
+		at = find(page, PAGE_SZ, pat_dt, pat_len, 0);
 		if (at != (size_t)-1) {
 			pr_info("altvdo:   pat at +%zu (%08lx)\n", at, phys_base + off + at);
 			dump(at);
@@ -147,8 +147,8 @@ static void scan(void)
 
 static int __init altvdo_init(void)
 {
-	pat_len = parse_hex(pat_hex, pat, sizeof(pat));
-	pat2_len = parse_hex(pat2_hex, pat2, sizeof(pat2));
+	pat_len = parse_hex(pat_hex, pat_dt, sizeof(pat_dt));
+	pat2_len = parse_hex(pat2_hex, pat2_dt, sizeof(pat2_dt));
 	pr_info("altvdo: scan %08lx..%08lx needle=\"%s\" pat=%s pat2=%s do_write=%d\n",
 		phys_base, phys_base + phys_size, needle, pat_hex, pat2_hex, do_write);
 
