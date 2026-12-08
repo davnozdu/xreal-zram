@@ -140,6 +140,7 @@ jobs:
           cp out/mm/zsmalloc.ko dist/
           cp out/crypto/lzo.ko dist/
           cp probe/zsprobe.ko dist/
+          cp probe/tprobe.ko dist/
           cp out/Module.symvers dist/Module.symvers
           cp disasm-zsmalloc.txt dist/ 2>/dev/null || true
           for f in dist/*.ko; do

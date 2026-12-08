@@ -1,1 +1,1 @@
-obj-m := zsprobe.o
+obj-m := zsprobe.o tprobe.o

@@ -1,0 +1,3027 @@
+
+out/mm/zsmalloc.o:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+0000000000000000 <insert_zspage>:
+ * identified by <class, fullness_group>.
+ */
+static void insert_zspage(struct size_class *class,
+				struct zspage *zspage,
+				enum fullness_group fullness)
+{
+       0:	2a0203e2 	mov	w2, w2
+       4:	91006026 	add	x6, x1, #0x18
+       8:	8b020c05 	add	x5, x0, x2, lsl #3
+	struct zspage *head;
+
+	zs_stat_inc(class, fullness, 1);
+	head = list_first_entry_or_null(&class->fullness_list[fullness],
+       c:	d37cec43 	lsl	x3, x2, #4
+      10:	91002063 	add	x3, x3, #0x8
+      14:	8b030007 	add	x7, x0, x3
+	class->stats.objs[type] += cnt;
+      18:	f9402ca4 	ldr	x4, [x5, #88]
+      1c:	91000484 	add	x4, x4, #0x1
+      20:	f9002ca4 	str	x4, [x5, #88]
+})
+
+static __always_inline
+void __read_once_size(const volatile void *p, void *res, int size)
+{
+	__READ_ONCE_SIZE;
+      24:	f8636804 	ldr	x4, [x0, x3]
+	head = list_first_entry_or_null(&class->fullness_list[fullness],
+      28:	eb0400ff 	cmp	x7, x4
+      2c:	540001a0 	b.eq	60 <insert_zspage+0x60>  // b.none
+					struct zspage, list);
+	/*
+	 * We want to see more ZS_FULL pages and less almost empty/full.
+	 * Put pages with higher ->inuse first.
+	 */
+	if (head) {
+      30:	f100609f 	cmp	x4, #0x18
+      34:	54000160 	b.eq	60 <insert_zspage+0x60>  // b.none
+		if (get_zspage_inuse(zspage) < get_zspage_inuse(head)) {
+      38:	b9400425 	ldr	w5, [x1, #4]
+      3c:	b85ec088 	ldur	w8, [x4, #-20]
+      40:	6b05011f 	cmp	w8, w5
+      44:	540000ed 	b.le	60 <insert_zspage+0x60>
+ * Insert a new entry after the specified head.
+ * This is good for implementing stacks.
+ */
+static inline void list_add(struct list_head *new, struct list_head *head)
+{
+	__list_add(new, head, head->next);
+      48:	f9400080 	ldr	x0, [x4]
+	next->prev = new;
+      4c:	f9000406 	str	x6, [x0, #8]
+	new->prev = prev;
+      50:	a9019020 	stp	x0, x4, [x1, #24]
+{
+	switch (size) {
+	case 1: *(volatile __u8 *)p = *(__u8 *)res; break;
+	case 2: *(volatile __u16 *)p = *(__u16 *)res; break;
+	case 4: *(volatile __u32 *)p = *(__u32 *)res; break;
+	case 8: *(volatile __u64 *)p = *(__u64 *)res; break;
+      54:	f9000086 	str	x6, [x4]
+			list_add(&zspage->list, &head->list);
+			return;
+		}
+	}
+	list_add(&zspage->list, &class->fullness_list[fullness]);
+}
+      58:	d65f03c0 	ret
+      5c:	d503201f 	nop
+	__list_add(new, head, head->next);
+      60:	8b021002 	add	x2, x0, x2, lsl #4
+      64:	f9400442 	ldr	x2, [x2, #8]
+	next->prev = new;
+      68:	f9000446 	str	x6, [x2, #8]
+	new->prev = prev;
+      6c:	a9019c22 	stp	x2, x7, [x1, #24]
+      70:	f8236806 	str	x6, [x0, x3]
+      74:	d65f03c0 	ret
+
+0000000000000078 <zs_get_total_pages>:
+	__READ_ONCE_SIZE;
+      78:	f9401000 	ldr	x0, [x0, #32]
+}
+
+unsigned long zs_get_total_pages(struct zs_pool *pool)
+{
+	return atomic_long_read(&pool->pages_allocated);
+}
+      7c:	d65f03c0 	ret
+
+0000000000000080 <isolate_zspage>:
+{
+	int i;
+	struct zspage *zspage;
+	enum fullness_group fg[2] = {ZS_ALMOST_EMPTY, ZS_ALMOST_FULL};
+
+	if (!source) {
+      80:	72001c21 	ands	w1, w1, #0xff
+{
+      84:	aa0003e3 	mov	x3, x0
+	if (!source) {
+      88:	d2800302 	mov	x2, #0x18                  	// #24
+      8c:	d2800500 	mov	x0, #0x28                  	// #40
+      90:	9a820000 	csel	x0, x0, x2, eq  // eq = none
+      94:	7100003f 	cmp	w1, #0x0
+		fg[0] = ZS_ALMOST_FULL;
+		fg[1] = ZS_ALMOST_EMPTY;
+	}
+
+	for (i = 0; i < 2; i++) {
+		zspage = list_first_entry_or_null(&class->fullness_list[fg[i]],
+      98:	8b000067 	add	x7, x3, x0
+	if (!source) {
+      9c:	52800025 	mov	w5, #0x1                   	// #1
+      a0:	52800044 	mov	w4, #0x2                   	// #2
+      a4:	1a8400a6 	csel	w6, w5, w4, eq  // eq = none
+      a8:	f8606862 	ldr	x2, [x3, x0]
+      ac:	1a850084 	csel	w4, w4, w5, eq  // eq = none
+		zspage = list_first_entry_or_null(&class->fullness_list[fg[i]],
+      b0:	eb0200ff 	cmp	x7, x2
+      b4:	54000060 	b.eq	c0 <isolate_zspage+0x40>  // b.none
+							struct zspage, list);
+		if (zspage) {
+      b8:	f1006040 	subs	x0, x2, #0x18
+      bc:	54000181 	b.ne	ec <isolate_zspage+0x6c>  // b.any
+		zspage = list_first_entry_or_null(&class->fullness_list[fg[i]],
+      c0:	d2800101 	mov	x1, #0x8                   	// #8
+      c4:	d2800000 	mov	x0, #0x0                   	// #0
+      c8:	8b265021 	add	x1, x1, w6, uxtw #4
+      cc:	8b010062 	add	x2, x3, x1
+      d0:	f8616861 	ldr	x1, [x3, x1]
+      d4:	eb01005f 	cmp	x2, x1
+      d8:	54000060 	b.eq	e4 <isolate_zspage+0x64>  // b.none
+		if (zspage) {
+      dc:	f1006020 	subs	x0, x1, #0x18
+      e0:	54000041 	b.ne	e8 <isolate_zspage+0x68>  // b.any
+			return zspage;
+		}
+	}
+
+	return zspage;
+}
+      e4:	d65f03c0 	ret
+		zspage = list_first_entry_or_null(&class->fullness_list[fg[i]],
+      e8:	2a0603e4 	mov	w4, w6
+ * in an undefined state.
+ */
+#ifndef CONFIG_DEBUG_LIST
+static inline void __list_del_entry(struct list_head *entry)
+{
+	__list_del(entry->prev, entry->next);
+      ec:	a9418805 	ldp	x5, x2, [x0, #24]
+	next->prev = prev;
+      f0:	f90004a2 	str	x2, [x5, #8]
+      f4:	d37d0484 	ubfiz	x4, x4, #3, #2
+	list_del_init(&zspage->list);
+      f8:	91006001 	add	x1, x0, #0x18
+      fc:	8b040063 	add	x3, x3, x4
+	case 8: *(volatile __u64 *)p = *(__u64 *)res; break;
+     100:	f9000045 	str	x5, [x2]
+     104:	f9000c01 	str	x1, [x0, #24]
+	list->prev = list;
+     108:	f9001001 	str	x1, [x0, #32]
+	class->stats.objs[type] -= cnt;
+     10c:	f9402c61 	ldr	x1, [x3, #88]
+     110:	d1000421 	sub	x1, x1, #0x1
+     114:	f9002c61 	str	x1, [x3, #88]
+}
+     118:	d65f03c0 	ret
+     11c:	d503201f 	nop
+
+0000000000000120 <putback_zspage>:
+ *
+ * Return @zspage's fullness_group
+ */
+static enum fullness_group putback_zspage(struct size_class *class,
+			struct zspage *zspage)
+{
+     120:	a9bf7bfd 	stp	x29, x30, [sp, #-16]!
+     124:	aa0103e9 	mov	x9, x1
+     128:	aa0003ea 	mov	x10, x0
+     12c:	910003fd 	mov	x29, sp
+	return zspage->inuse;
+     130:	b9400421 	ldr	w1, [x1, #4]
+	enum fullness_group fullness;
+
+	VM_BUG_ON(is_zspage_isolated(zspage));
+
+	fullness = get_fullness_group(class, zspage);
+     134:	b9404c00 	ldr	w0, [x0, #76]
+	if (inuse == 0)
+     138:	34000301 	cbz	w1, 198 <putback_zspage+0x78>
+	else if (inuse == objs_per_zspage)
+     13c:	6b01001f 	cmp	w0, w1
+     140:	54000340 	b.eq	1a8 <putback_zspage+0x88>  // b.none
+	else if (inuse <= 3 * objs_per_zspage / fullness_threshold_frac)
+     144:	0b000400 	add	w0, w0, w0, lsl #1
+     148:	7100001f 	cmp	w0, #0x0
+     14c:	11000c02 	add	w2, w0, #0x3
+     150:	1a80b040 	csel	w0, w2, w0, lt  // lt = tstop
+     154:	6b80083f 	cmp	w1, w0, asr #2
+     158:	5400030c 	b.gt	1b8 <putback_zspage+0x98>
+     15c:	5280002c 	mov	w12, #0x1                   	// #1
+		fg = ZS_ALMOST_EMPTY;
+     160:	2a0c03eb 	mov	w11, w12
+	insert_zspage(class, zspage, fullness);
+     164:	2a0b03e2 	mov	w2, w11
+     168:	aa0903e1 	mov	x1, x9
+     16c:	aa0a03e0 	mov	x0, x10
+     170:	97ffffa4 	bl	0 <insert_zspage>
+	zspage->class = class_idx;
+     174:	79400121 	ldrh	w1, [x9]
+	set_zspage_mapping(zspage, class->index, fullness);
+
+	return fullness;
+}
+     178:	2a0b03e0 	mov	w0, w11
+	zspage->class = class_idx;
+     17c:	b9405542 	ldr	w2, [x10, #84]
+     180:	331e2041 	bfi	w1, w2, #2, #9
+     184:	79000121 	strh	w1, [x9]
+	zspage->fullness = fullness;
+     188:	33000581 	bfxil	w1, w12, #0, #2
+     18c:	39000121 	strb	w1, [x9]
+}
+     190:	a8c17bfd 	ldp	x29, x30, [sp], #16
+     194:	d65f03c0 	ret
+	if (inuse == 0)
+     198:	5280000c 	mov	w12, #0x0                   	// #0
+		fg = ZS_EMPTY;
+     19c:	5280000b 	mov	w11, #0x0                   	// #0
+     1a0:	17fffff1 	b	164 <putback_zspage+0x44>
+     1a4:	d503201f 	nop
+	else if (inuse == objs_per_zspage)
+     1a8:	5280006c 	mov	w12, #0x3                   	// #3
+		fg = ZS_FULL;
+     1ac:	2a0c03eb 	mov	w11, w12
+     1b0:	17ffffed 	b	164 <putback_zspage+0x44>
+     1b4:	d503201f 	nop
+	else if (inuse <= 3 * objs_per_zspage / fullness_threshold_frac)
+     1b8:	5280004c 	mov	w12, #0x2                   	// #2
+		fg = ZS_ALMOST_FULL;
+     1bc:	2a0c03eb 	mov	w11, w12
+     1c0:	17ffffe9 	b	164 <putback_zspage+0x44>
+     1c4:	d503201f 	nop
+
+00000000000001c8 <zs_pool_stats>:
+}
+EXPORT_SYMBOL_GPL(zs_compact);
+
+void zs_pool_stats(struct zs_pool *pool, struct zs_pool_stats *stats)
+{
+	memcpy(stats, &pool->stats, sizeof(struct zs_pool_stats));
+     1c8:	f9401400 	ldr	x0, [x0, #40]
+     1cc:	f9000020 	str	x0, [x1]
+}
+     1d0:	d65f03c0 	ret
+     1d4:	d503201f 	nop
+
+00000000000001d8 <zs_shrinker_count>:
+	struct size_class *class;
+	unsigned long pages_to_free = 0;
+	struct zs_pool *pool = container_of(shrinker, struct zs_pool,
+			shrinker);
+
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+     1d8:	58000341 	ldr	x1, 240 <zs_shrinker_count+0x68>
+     1dc:	b9400021 	ldr	w1, [x1]
+     1e0:	71000421 	subs	w1, w1, #0x1
+     1e4:	540002a4 	b.mi	238 <zs_shrinker_count+0x60>  // b.first
+     1e8:	f85d8003 	ldur	x3, [x0, #-40]
+	unsigned long pages_to_free = 0;
+     1ec:	d2800000 	mov	x0, #0x0                   	// #0
+     1f0:	8b21cc63 	add	x3, x3, w1, sxtw #3
+		class = pool->size_class[i];
+     1f4:	f9400062 	ldr	x2, [x3]
+     1f8:	d1002063 	sub	x3, x3, #0x8
+		if (!class)
+     1fc:	b4000162 	cbz	x2, 228 <zs_shrinker_count+0x50>
+			continue;
+		if (class->index != i)
+     200:	b9405444 	ldr	w4, [x2, #84]
+     204:	6b01009f 	cmp	w4, w1
+     208:	54000101 	b.ne	228 <zs_shrinker_count+0x50>  // b.any
+	return class->stats.objs[type];
+     20c:	a9479045 	ldp	x5, x4, [x2, #120]
+	obj_wasted = obj_allocated - obj_used;
+     210:	cb0400a6 	sub	x6, x5, x4
+	if (obj_allocated <= obj_used)
+     214:	eb0400bf 	cmp	x5, x4
+     218:	54000089 	b.ls	228 <zs_shrinker_count+0x50>  // b.plast
+	return obj_wasted * class->pages_per_zspage;
+     21c:	69498844 	ldpsw	x4, x2, [x2, #76]
+	obj_wasted /= class->objs_per_zspage;
+     220:	9ac408c6 	udiv	x6, x6, x4
+     224:	9b0200c0 	madd	x0, x6, x2, x0
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+     228:	51000421 	sub	w1, w1, #0x1
+     22c:	3100043f 	cmn	w1, #0x1
+     230:	54fffe21 	b.ne	1f4 <zs_shrinker_count+0x1c>  // b.any
+
+		pages_to_free += zs_can_compact(class);
+	}
+
+	return pages_to_free;
+}
+     234:	d65f03c0 	ret
+	unsigned long pages_to_free = 0;
+     238:	d2800000 	mov	x0, #0x0                   	// #0
+}
+     23c:	d65f03c0 	ret
+	...
+
+0000000000000248 <pin_tag>:
+{
+     248:	a9be7bfd 	stp	x29, x30, [sp, #-32]!
+     24c:	910003fd 	mov	x29, sp
+     250:	f9000bf3 	str	x19, [sp, #16]
+     254:	aa0003f3 	mov	x19, x0
+	 * busywait with less bus contention for a good time to
+	 * attempt to acquire the lock bit.
+	 */
+	preempt_disable();
+#if defined(CONFIG_SMP) || defined(CONFIG_DEBUG_SPINLOCK)
+	while (unlikely(test_and_set_bit_lock(bitnum, addr))) {
+     258:	aa1303e1 	mov	x1, x19
+     25c:	52800000 	mov	w0, #0x0                   	// #0
+     260:	94000000 	bl	0 <test_and_set_bit>
+     264:	350000a0 	cbnz	w0, 278 <pin_tag+0x30>
+}
+     268:	f9400bf3 	ldr	x19, [sp, #16]
+     26c:	a8c27bfd 	ldp	x29, x30, [sp], #32
+     270:	d65f03c0 	ret
+     274:	d503201f 	nop
+
+unsigned long get_wchan(struct task_struct *p);
+
+static inline void cpu_relax(void)
+{
+	asm volatile("yield" ::: "memory");
+     278:	d503203f 	yield
+ * @nr: bit number to test
+ * @addr: Address to start counting from
+ */
+static inline int test_bit(int nr, const volatile unsigned long *addr)
+{
+	return 1UL & (addr[BIT_WORD(nr)] >> (nr & (BITS_PER_LONG-1)));
+     27c:	f9400260 	ldr	x0, [x19]
+		preempt_enable();
+		do {
+			cpu_relax();
+		} while (test_bit(bitnum, addr));
+     280:	3707ffc0 	tbnz	w0, #0, 278 <pin_tag+0x30>
+		preempt_disable();
+     284:	17fffff5 	b	258 <pin_tag+0x10>
+
+0000000000000288 <zs_cpu_notifier>:
+{
+     288:	a9be7bfd 	stp	x29, x30, [sp, #-32]!
+	switch (action) {
+     28c:	f100103f 	cmp	x1, #0x4
+{
+     290:	910003fd 	mov	x29, sp
+	switch (action) {
+     294:	54000260 	b.eq	2e0 <zs_cpu_notifier+0x58>  // b.none
+     298:	f1001c3f 	cmp	x1, #0x7
+     29c:	54000220 	b.eq	2e0 <zs_cpu_notifier+0x58>  // b.none
+	return NOTIFY_OK;
+     2a0:	52800020 	mov	w0, #0x1                   	// #1
+	switch (action) {
+     2a4:	f1000c3f 	cmp	x1, #0x3
+     2a8:	54000080 	b.eq	2b8 <zs_cpu_notifier+0x30>  // b.none
+}
+     2ac:	a8c27bfd 	ldp	x29, x30, [sp], #32
+     2b0:	d65f03c0 	ret
+     2b4:	d503201f 	nop
+		area = &per_cpu(zs_map_area, cpu);
+     2b8:	580003c0 	ldr	x0, 330 <zs_cpu_notifier+0xa8>
+     2bc:	a90153b3 	stp	x19, x20, [x29, #16]
+     2c0:	58000353 	ldr	x19, 328 <zs_cpu_notifier+0xa0>
+     2c4:	f862d814 	ldr	x20, [x0, w2, sxtw #3]
+	if (area->vm_buf)
+     2c8:	f8746a60 	ldr	x0, [x19, x20]
+     2cc:	b40001a0 	cbz	x0, 300 <zs_cpu_notifier+0x78>
+	return NOTIFY_OK;
+     2d0:	52800020 	mov	w0, #0x1                   	// #1
+     2d4:	a94153b3 	ldp	x19, x20, [x29, #16]
+}
+     2d8:	a8c27bfd 	ldp	x29, x30, [sp], #32
+     2dc:	d65f03c0 	ret
+		area = &per_cpu(zs_map_area, cpu);
+     2e0:	58000280 	ldr	x0, 330 <zs_cpu_notifier+0xa8>
+     2e4:	a90153b3 	stp	x19, x20, [x29, #16]
+     2e8:	58000213 	ldr	x19, 328 <zs_cpu_notifier+0xa0>
+     2ec:	f862d814 	ldr	x20, [x0, w2, sxtw #3]
+	kfree(area->vm_buf);
+     2f0:	f8746a60 	ldr	x0, [x19, x20]
+     2f4:	94000000 	bl	0 <kfree>
+	area->vm_buf = NULL;
+     2f8:	f8346a7f 	str	xzr, [x19, x20]
+     2fc:	17fffff5 	b	2d0 <zs_cpu_notifier+0x48>
+			int index = kmalloc_index(size);
+
+			if (!index)
+				return ZERO_SIZE_PTR;
+
+			return kmem_cache_alloc_trace(kmalloc_caches[index],
+     300:	580001c0 	ldr	x0, 338 <zs_cpu_notifier+0xb0>
+	void *ret = kmem_cache_alloc(s, flags);
+     304:	52801801 	mov	w1, #0xc0                  	// #192
+     308:	72a04801 	movk	w1, #0x240, lsl #16
+     30c:	f9403000 	ldr	x0, [x0, #96]
+     310:	94000000 	bl	0 <kmem_cache_alloc>
+	area->vm_buf = kmalloc(ZS_MAX_ALLOC_SIZE, GFP_KERNEL);
+     314:	f8346a60 	str	x0, [x19, x20]
+	if (!area->vm_buf)
+     318:	b5fffdc0 	cbnz	x0, 2d0 <zs_cpu_notifier+0x48>
+			return notifier_from_errno(ret);
+     31c:	529001a0 	mov	w0, #0x800d                	// #32781
+     320:	a94153b3 	ldp	x19, x20, [x29, #16]
+     324:	17ffffe2 	b	2ac <zs_cpu_notifier+0x24>
+	...
+
+0000000000000340 <zs_destroy_pool>:
+	return NULL;
+}
+EXPORT_SYMBOL_GPL(zs_create_pool);
+
+void zs_destroy_pool(struct zs_pool *pool)
+{
+     340:	a9bb7bfd 	stp	x29, x30, [sp, #-80]!
+     344:	910003fd 	mov	x29, sp
+     348:	f9001bf7 	str	x23, [sp, #48]
+     34c:	aa0003f7 	mov	x23, x0
+     350:	f90023f9 	str	x25, [sp, #64]
+	if (pool->shrinker_enabled) {
+     354:	3941c000 	ldrb	w0, [x0, #112]
+     358:	350006c0 	cbnz	w0, 430 <zs_destroy_pool+0xf0>
+
+	zs_unregister_shrinker(pool);
+	zs_unregister_migration(pool);
+	zs_pool_stat_destroy(pool);
+
+	for (i = 0; i < zs_size_classes; i++) {
+     35c:	580007f9 	ldr	x25, 458 <zs_destroy_pool+0x118>
+     360:	b9400320 	ldr	w0, [x25]
+     364:	7100001f 	cmp	w0, #0x0
+     368:	5400048d 	b.le	3f8 <zs_destroy_pool+0xb8>
+     36c:	a90153b3 	stp	x19, x20, [x29, #16]
+     370:	52800013 	mov	w19, #0x0                   	// #0
+     374:	f9001fb8 	str	x24, [x29, #56]
+     378:	a9025bb5 	stp	x21, x22, [x29, #32]
+		if (class->index != i)
+			continue;
+
+		for (fg = ZS_EMPTY; fg < NR_ZS_FULLNESS; fg++) {
+			if (!list_empty(&class->fullness_list[fg])) {
+				pr_info("Freeing non-empty class with size %db, fullness group %d\n",
+     37c:	58000738 	ldr	x24, 460 <zs_destroy_pool+0x120>
+     380:	14000006 	b	398 <zs_destroy_pool+0x58>
+     384:	d503201f 	nop
+	for (i = 0; i < zs_size_classes; i++) {
+     388:	b9400320 	ldr	w0, [x25]
+     38c:	11000673 	add	w19, w19, #0x1
+     390:	6b13001f 	cmp	w0, w19
+     394:	540002cd 	b.le	3ec <zs_destroy_pool+0xac>
+		struct size_class *class = pool->size_class[i];
+     398:	f94006e0 	ldr	x0, [x23, #8]
+     39c:	f873d816 	ldr	x22, [x0, w19, sxtw #3]
+		if (!class)
+     3a0:	b4ffff56 	cbz	x22, 388 <zs_destroy_pool+0x48>
+		if (class->index != i)
+     3a4:	b94056c0 	ldr	w0, [x22, #84]
+     3a8:	6b13001f 	cmp	w0, w19
+     3ac:	54fffee1 	b.ne	388 <zs_destroy_pool+0x48>  // b.any
+     3b0:	910022d4 	add	x20, x22, #0x8
+		for (fg = ZS_EMPTY; fg < NR_ZS_FULLNESS; fg++) {
+     3b4:	52800015 	mov	w21, #0x0                   	// #0
+	__READ_ONCE_SIZE;
+     3b8:	f9400280 	ldr	x0, [x20]
+			if (!list_empty(&class->fullness_list[fg])) {
+     3bc:	eb00029f 	cmp	x20, x0
+     3c0:	91004294 	add	x20, x20, #0x10
+     3c4:	540003e1 	b.ne	440 <zs_destroy_pool+0x100>  // b.any
+		for (fg = ZS_EMPTY; fg < NR_ZS_FULLNESS; fg++) {
+     3c8:	110006b5 	add	w21, w21, #0x1
+     3cc:	710012bf 	cmp	w21, #0x4
+     3d0:	54ffff41 	b.ne	3b8 <zs_destroy_pool+0x78>  // b.any
+					class->size, fg);
+			}
+		}
+		kfree(class);
+     3d4:	aa1603e0 	mov	x0, x22
+     3d8:	94000000 	bl	0 <kfree>
+	for (i = 0; i < zs_size_classes; i++) {
+     3dc:	b9400320 	ldr	w0, [x25]
+     3e0:	11000673 	add	w19, w19, #0x1
+     3e4:	6b13001f 	cmp	w0, w19
+     3e8:	54fffd8c 	b.gt	398 <zs_destroy_pool+0x58>
+     3ec:	a94153b3 	ldp	x19, x20, [x29, #16]
+     3f0:	a9425bb5 	ldp	x21, x22, [x29, #32]
+     3f4:	f9401fb8 	ldr	x24, [x29, #56]
+	kmem_cache_destroy(pool->handle_cachep);
+     3f8:	f9400ae0 	ldr	x0, [x23, #16]
+     3fc:	94000000 	bl	0 <kmem_cache_destroy>
+	kmem_cache_destroy(pool->zspage_cachep);
+     400:	f9400ee0 	ldr	x0, [x23, #24]
+     404:	94000000 	bl	0 <kmem_cache_destroy>
+	}
+
+	destroy_cache(pool);
+	kfree(pool->size_class);
+     408:	f94006e0 	ldr	x0, [x23, #8]
+     40c:	94000000 	bl	0 <kfree>
+	kfree(pool->name);
+     410:	f94002e0 	ldr	x0, [x23]
+     414:	94000000 	bl	0 <kfree>
+	kfree(pool);
+     418:	aa1703e0 	mov	x0, x23
+     41c:	94000000 	bl	0 <kfree>
+}
+     420:	f9401bf7 	ldr	x23, [sp, #48]
+     424:	f94023f9 	ldr	x25, [sp, #64]
+     428:	a8c57bfd 	ldp	x29, x30, [sp], #80
+     42c:	d65f03c0 	ret
+		unregister_shrinker(&pool->shrinker);
+     430:	9100c2e0 	add	x0, x23, #0x30
+     434:	94000000 	bl	0 <unregister_shrinker>
+		pool->shrinker_enabled = false;
+     438:	3901c2ff 	strb	wzr, [x23, #112]
+     43c:	17ffffc8 	b	35c <zs_destroy_pool+0x1c>
+				pr_info("Freeing non-empty class with size %db, fullness group %d\n",
+     440:	b9404ac1 	ldr	w1, [x22, #72]
+     444:	2a1503e2 	mov	w2, w21
+     448:	aa1803e0 	mov	x0, x24
+     44c:	94000000 	bl	0 <printk>
+     450:	17ffffde 	b	3c8 <zs_destroy_pool+0x88>
+     454:	d503201f 	nop
+	...
+
+0000000000000468 <get_zspage.isra.12.part.13>:
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+     468:	d4210000 	brk	#0x800
+     46c:	d503201f 	nop
+
+0000000000000470 <get_zspage_mapping.part.14>:
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+     470:	d4210000 	brk	#0x800
+     474:	d503201f 	nop
+
+0000000000000478 <fix_fullness_group>:
+{
+     478:	a9bf7bfd 	stp	x29, x30, [sp, #-16]!
+     47c:	aa0103e9 	mov	x9, x1
+     480:	910003fd 	mov	x29, sp
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+     484:	b9400021 	ldr	w1, [x1]
+     488:	12121c21 	and	w1, w1, #0x3fc000
+     48c:	7145803f 	cmp	w1, #0x160, lsl #12
+     490:	54000641 	b.ne	558 <fix_fullness_group+0xe0>  // b.any
+	*fullness = zspage->fullness;
+     494:	39400121 	ldrb	w1, [x9]
+		fg = ZS_EMPTY;
+     498:	5280000a 	mov	w10, #0x0                   	// #0
+	return zspage->inuse;
+     49c:	b9400523 	ldr	w3, [x9, #4]
+	newfg = get_fullness_group(class, zspage);
+     4a0:	b9404c02 	ldr	w2, [x0, #76]
+	*fullness = zspage->fullness;
+     4a4:	d3400421 	ubfx	x1, x1, #0, #2
+     4a8:	12001c24 	and	w4, w1, #0xff
+	if (inuse == 0)
+     4ac:	35000223 	cbnz	w3, 4f0 <fix_fullness_group+0x78>
+	if (newfg == currfg)
+     4b0:	6b04015f 	cmp	w10, w4
+     4b4:	54000160 	b.eq	4e0 <fix_fullness_group+0x68>  // b.none
+	*class_idx = zspage->class;
+     4b8:	7940012b 	ldrh	w11, [x9]
+	return zspage->isolated;
+     4bc:	39400522 	ldrb	w2, [x9, #1]
+	*class_idx = zspage->class;
+     4c0:	d342296b 	ubfx	x11, x11, #2, #9
+	if (!is_zspage_isolated(zspage)) {
+     4c4:	f27d085f 	tst	x2, #0x38
+     4c8:	54000280 	b.eq	518 <fix_fullness_group+0xa0>  // b.none
+	zspage->class = class_idx;
+     4cc:	79400120 	ldrh	w0, [x9]
+     4d0:	331e2160 	bfi	w0, w11, #2, #9
+     4d4:	79000120 	strh	w0, [x9]
+	zspage->fullness = fullness;
+     4d8:	33000540 	bfxil	w0, w10, #0, #2
+     4dc:	39000120 	strb	w0, [x9]
+}
+     4e0:	2a0a03e0 	mov	w0, w10
+     4e4:	a8c17bfd 	ldp	x29, x30, [sp], #16
+     4e8:	d65f03c0 	ret
+     4ec:	d503201f 	nop
+	else if (inuse == objs_per_zspage)
+     4f0:	6b02007f 	cmp	w3, w2
+     4f4:	54000360 	b.eq	560 <fix_fullness_group+0xe8>  // b.none
+	else if (inuse <= 3 * objs_per_zspage / fullness_threshold_frac)
+     4f8:	0b020442 	add	w2, w2, w2, lsl #1
+     4fc:	7100005f 	cmp	w2, #0x0
+     500:	11000c45 	add	w5, w2, #0x3
+     504:	1a82b0a2 	csel	w2, w5, w2, lt  // lt = tstop
+		fg = ZS_ALMOST_FULL;
+     508:	6b82087f 	cmp	w3, w2, asr #2
+     50c:	1a9fd7ea 	cset	w10, gt
+     510:	1100054a 	add	w10, w10, #0x1
+     514:	17ffffe7 	b	4b0 <fix_fullness_group+0x38>
+	__list_del(entry->prev, entry->next);
+     518:	a9419526 	ldp	x6, x5, [x9, #24]
+	next->prev = prev;
+     51c:	f90004c5 	str	x5, [x6, #8]
+     520:	d37d0421 	ubfiz	x1, x1, #3, #2
+	list_del_init(&zspage->list);
+     524:	91006124 	add	x4, x9, #0x18
+     528:	8b010003 	add	x3, x0, x1
+		insert_zspage(class, zspage, newfg);
+     52c:	2a0a03e2 	mov	w2, w10
+	case 8: *(volatile __u64 *)p = *(__u64 *)res; break;
+     530:	f90000a6 	str	x6, [x5]
+     534:	aa0903e1 	mov	x1, x9
+     538:	f9000d24 	str	x4, [x9, #24]
+	list->prev = list;
+     53c:	f9001124 	str	x4, [x9, #32]
+	class->stats.objs[type] -= cnt;
+     540:	f9402c64 	ldr	x4, [x3, #88]
+     544:	d1000484 	sub	x4, x4, #0x1
+     548:	f9002c64 	str	x4, [x3, #88]
+		insert_zspage(class, zspage, newfg);
+     54c:	97fffead 	bl	0 <insert_zspage>
+     550:	17ffffdf 	b	4cc <fix_fullness_group+0x54>
+     554:	d503201f 	nop
+     558:	97ffffc6 	bl	470 <get_zspage_mapping.part.14>
+     55c:	d503201f 	nop
+		fg = ZS_FULL;
+     560:	5280006a 	mov	w10, #0x3                   	// #3
+     564:	17ffffd3 	b	4b0 <fix_fullness_group+0x38>
+
+0000000000000568 <__free_zspage>:
+{
+     568:	a9bc7bfd 	stp	x29, x30, [sp, #-64]!
+     56c:	910003fd 	mov	x29, sp
+     570:	f9001bf7 	str	x23, [sp, #48]
+     574:	aa0003f7 	mov	x23, x0
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+     578:	b9400040 	ldr	w0, [x2]
+     57c:	12121c00 	and	w0, w0, #0x3fc000
+     580:	7145801f 	cmp	w0, #0x160, lsl #12
+     584:	54000961 	b.ne	6b0 <__free_zspage+0x148>  // b.any
+     588:	f90017b6 	str	x22, [x29, #40]
+     58c:	aa0103f6 	mov	x22, x1
+	return lock.owner == lock.next;
+}
+
+static inline int arch_spin_is_locked(arch_spinlock_t *lock)
+{
+	smp_mb(); /* See arch_spin_unlock_wait */
+     590:	d5033bbf 	dmb	ish
+	__READ_ONCE_SIZE;
+     594:	b9400020 	ldr	w0, [x1]
+     598:	a90153b3 	stp	x19, x20, [x29, #16]
+     59c:	f90013b5 	str	x21, [x29, #32]
+	assert_spin_locked(&class->lock);
+     5a0:	12003c01 	and	w1, w0, #0xffff
+     5a4:	f9001fb8 	str	x24, [x29, #56]
+     5a8:	6b40403f 	cmp	w1, w0, lsr #16
+     5ac:	540008a0 	b.eq	6c0 <__free_zspage+0x158>  // b.none
+     5b0:	aa0203f8 	mov	x24, x2
+	case 4: *(volatile __u32 *)p = *(__u32 *)res; break;
+     5b4:	12800015 	mov	w21, #0xffffffff            	// #-1
+	struct page *first_page = zspage->first_page;
+     5b8:	f9400853 	ldr	x19, [x2, #16]
+     5bc:	14000003 	b	5c8 <__free_zspage+0x60>
+     5c0:	aa1403f3 	mov	x19, x20
+	} while (page != NULL);
+     5c4:	b40004b4 	cbz	x20, 658 <__free_zspage+0xf0>
+     5c8:	f9400260 	ldr	x0, [x19]
+	if (unlikely(PageHugeObject(page)))
+     5cc:	374006e0 	tbnz	w0, #8, 6a8 <__free_zspage+0x140>
+	return page->freelist;
+     5d0:	f9400a74 	ldr	x20, [x19, #16]
+/*
+ * Private page markings that may be used by the filesystem that owns the page
+ * for its own purposes.
+ * - PG_private and PG_private_2 cause releasepage() and co to be invoked
+ */
+PAGEFLAG(Private, private, PF_ANY) __SETPAGEFLAG(Private, private, PF_ANY)
+     5d4:	aa1303e1 	mov	x1, x19
+     5d8:	52800160 	mov	w0, #0xb                   	// #11
+     5dc:	94000000 	bl	0 <clear_bit>
+	__CLEARPAGEFLAG(Private, private, PF_ANY)
+PAGEFLAG(Private2, private_2, PF_ANY) TESTSCFLAG(Private2, private_2, PF_ANY)
+     5e0:	aa1303e1 	mov	x1, x19
+     5e4:	52800180 	mov	w0, #0xc                   	// #12
+     5e8:	94000000 	bl	0 <clear_bit>
+     5ec:	b9001a75 	str	w21, [x19, #24]
+	set_page_private(page, 0);
+     5f0:	f9001a7f 	str	xzr, [x19, #48]
+PAGEFLAG(OwnerPriv1, owner_priv_1, PF_ANY)
+     5f4:	aa1303e1 	mov	x1, x19
+     5f8:	52800100 	mov	w0, #0x8                   	// #8
+     5fc:	94000000 	bl	0 <clear_bit>
+	page->freelist = NULL;
+     600:	f9000a7f 	str	xzr, [x19, #16]
+		unlock_page(page);
+     604:	aa1303e0 	mov	x0, x19
+     608:	94000000 	bl	0 <unlock_page>
+		dec_zone_page_state(page, NR_ZSPAGES);
+     60c:	aa1303e0 	mov	x0, x19
+     610:	528001a1 	mov	w1, #0xd                   	// #13
+     614:	94000000 	bl	0 <dec_zone_page_state>
+	__READ_ONCE_SIZE;
+     618:	f9401260 	ldr	x0, [x19, #32]
+		return (struct page *) (head - 1);
+     61c:	d1000401 	sub	x1, x0, #0x1
+     620:	f240001f 	tst	x0, #0x1
+     624:	9a931033 	csel	x19, x1, x19, ne  // ne = any
+	ATOMIC_FETCH_OP (_relaxed,        ,  ,  ,         , __VA_ARGS__)\
+	ATOMIC_FETCH_OP (_acquire,        , a,  , "memory", __VA_ARGS__)\
+	ATOMIC_FETCH_OP (_release,        ,  , l, "memory", __VA_ARGS__)
+
+ATOMIC_OPS(add, add)
+ATOMIC_OPS(sub, sub)
+     628:	91007262 	add	x2, x19, #0x1c
+     62c:	f9800051 	prfm	pstl1strm, [x2]
+     630:	885f7c40 	ldxr	w0, [x2]
+     634:	51000400 	sub	w0, w0, #0x1
+     638:	8801fc40 	stlxr	w1, w0, [x2]
+     63c:	35ffffa1 	cbnz	w1, 630 <__free_zspage+0xc8>
+     640:	d5033bbf 	dmb	ish
+
+static inline void put_page(struct page *page)
+{
+	page = compound_head(page);
+
+	if (put_page_testzero(page))
+     644:	35fffbe0 	cbnz	w0, 5c0 <__free_zspage+0x58>
+		__put_page(page);
+     648:	aa1303e0 	mov	x0, x19
+     64c:	aa1403f3 	mov	x19, x20
+     650:	94000000 	bl	0 <__put_page>
+	} while (page != NULL);
+     654:	b5fffbb4 	cbnz	x20, 5c8 <__free_zspage+0x60>
+	kmem_cache_free(pool->zspage_cachep, zspage);
+     658:	f9400ee0 	ldr	x0, [x23, #24]
+     65c:	aa1803e1 	mov	x1, x24
+     660:	94000000 	bl	0 <kmem_cache_free>
+	atomic_long_sub(class->pages_per_zspage,
+     664:	694982c2 	ldpsw	x2, x0, [x22, #76]
+	ATOMIC64_FETCH_OP (_relaxed,,  ,  ,         , __VA_ARGS__)	\
+	ATOMIC64_FETCH_OP (_acquire,, a,  , "memory", __VA_ARGS__)	\
+	ATOMIC64_FETCH_OP (_release,,  , l, "memory", __VA_ARGS__)
+
+ATOMIC64_OPS(add, add)
+ATOMIC64_OPS(sub, sub)
+     668:	910082e3 	add	x3, x23, #0x20
+	class->stats.objs[type] -= cnt;
+     66c:	f9403ec1 	ldr	x1, [x22, #120]
+     670:	cb020021 	sub	x1, x1, x2
+     674:	f9003ec1 	str	x1, [x22, #120]
+     678:	f9800071 	prfm	pstl1strm, [x3]
+     67c:	c85f7c61 	ldxr	x1, [x3]
+     680:	cb000021 	sub	x1, x1, x0
+     684:	c8027c61 	stxr	w2, x1, [x3]
+     688:	35ffffa2 	cbnz	w2, 67c <__free_zspage+0x114>
+     68c:	a94153b3 	ldp	x19, x20, [x29, #16]
+     690:	a9425bb5 	ldp	x21, x22, [x29, #32]
+     694:	f9401fb8 	ldr	x24, [x29, #56]
+}
+     698:	f9401bf7 	ldr	x23, [sp, #48]
+     69c:	a8c47bfd 	ldp	x29, x30, [sp], #64
+     6a0:	d65f03c0 	ret
+     6a4:	d503201f 	nop
+		return NULL;
+     6a8:	d2800014 	mov	x20, #0x0                   	// #0
+     6ac:	17ffffca 	b	5d4 <__free_zspage+0x6c>
+     6b0:	a90153b3 	stp	x19, x20, [x29, #16]
+     6b4:	a9025bb5 	stp	x21, x22, [x29, #32]
+     6b8:	f9001fb8 	str	x24, [x29, #56]
+     6bc:	97ffff6d 	bl	470 <get_zspage_mapping.part.14>
+	assert_spin_locked(&class->lock);
+     6c0:	d4210000 	brk	#0x800
+     6c4:	d503201f 	nop
+
+00000000000006c8 <zs_map_object>:
+{
+     6c8:	a9bb7bfd 	stp	x29, x30, [sp, #-80]!
+ */
+static inline struct thread_info *current_thread_info(void)
+{
+	unsigned long sp_el0;
+
+	asm ("mrs %0, sp_el0" : "=r" (sp_el0));
+     6cc:	d5384103 	mrs	x3, sp_el0
+     6d0:	910003fd 	mov	x29, sp
+     6d4:	a90153f3 	stp	x19, x20, [sp, #16]
+     6d8:	aa0003f3 	mov	x19, x0
+     6dc:	a9025bf5 	stp	x21, x22, [sp, #32]
+     6e0:	aa0103f4 	mov	x20, x1
+     6e4:	2a0203f5 	mov	w21, w2
+     6e8:	b9401863 	ldr	w3, [x3, #24]
+	WARN_ON_ONCE(in_interrupt());
+     6ec:	7218307f 	tst	w3, #0x1fff00
+     6f0:	54000e81 	b.ne	8c0 <zs_map_object+0x1f8>  // b.any
+	pin_tag(handle);
+     6f4:	aa1403e0 	mov	x0, x20
+     6f8:	97fffed4 	bl	248 <pin_tag>
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     6fc:	580010e2 	ldr	x2, 918 <zs_map_object+0x250>
+     700:	d2dff7f6 	mov	x22, #0xffbf00000000        	// #281195803836416
+	return *(unsigned long *)handle;
+     704:	f9400280 	ldr	x0, [x20]
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     708:	f2fffff6 	movk	x22, #0xffff, lsl #48
+     70c:	f9400054 	ldr	x20, [x2]
+     710:	d35cfc01 	lsr	x1, x0, #28
+	*obj_idx = (obj & OBJ_INDEX_MASK);
+     714:	53016c03 	ubfx	w3, w0, #1, #27
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     718:	cb943034 	sub	x20, x1, x20, asr #12
+     71c:	d37ae694 	lsl	x20, x20, #6
+     720:	8b160280 	add	x0, x20, x22
+	struct zspage *zspage = (struct zspage *)page->private;
+     724:	f9401802 	ldr	x2, [x0, #48]
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+     728:	b9400041 	ldr	w1, [x2]
+     72c:	12121c21 	and	w1, w1, #0x3fc000
+     730:	7145803f 	cmp	w1, #0x160, lsl #12
+     734:	54000d61 	b.ne	8e0 <zs_map_object+0x218>  // b.any
+     738:	f9001bb7 	str	x23, [x29, #48]
+	*class_idx = zspage->class;
+     73c:	79400041 	ldrh	w1, [x2]
+	class = pool->size_class[class_idx];
+     740:	f9400662 	ldr	x2, [x19, #8]
+     744:	d3422821 	ubfx	x1, x1, #2, #9
+     748:	f8617842 	ldr	x2, [x2, x1, lsl #3]
+	off = (class->size * obj_idx) & ~PAGE_MASK;
+     74c:	b9404841 	ldr	w1, [x2, #72]
+     750:	1b017c63 	mul	w3, w3, w1
+     754:	12002c61 	and	w1, w3, #0xfff
+	area = &get_cpu_var(zs_map_area);
+     758:	58000e53 	ldr	x19, 920 <zs_map_object+0x258>
+
+	/*
+	 * We want to allow caching the value, so avoid using volatile and
+	 * instead use a fake stack read to hazard against barrier().
+	 */
+	asm("mrs %0, tpidr_el1" : "=r" (off) :
+     75c:	d538d097 	mrs	x23, tpidr_el1
+     760:	8b170264 	add	x4, x19, x23
+	area->vm_mm = mm;
+     764:	b9001095 	str	w21, [x4, #16]
+	if (off + class->size <= PAGE_SIZE) {
+     768:	b9404845 	ldr	w5, [x2, #72]
+     76c:	8b25c022 	add	x2, x1, w5, sxtw
+     770:	f140045f 	cmp	x2, #0x1, lsl #12
+     774:	540007e9 	b.ls	870 <zs_map_object+0x1a8>  // b.plast
+     778:	f8766a82 	ldr	x2, [x20, x22]
+     77c:	f90023b9 	str	x25, [x29, #64]
+	if (unlikely(PageHugeObject(page)))
+     780:	7218005f 	tst	w2, #0x100
+     784:	54000be1 	b.ne	900 <zs_map_object+0x238>  // b.any
+	return page->freelist;
+     788:	f9400819 	ldr	x25, [x0, #16]
+	BUG_ON(!pages[1]);
+     78c:	b4000bb9 	cbz	x25, 900 <zs_map_object+0x238>
+     790:	f90027ba 	str	x26, [x29, #72]
+     794:	d538411a 	mrs	x26, sp_el0
+#include <linux/sched.h>
+#include <asm/uaccess.h>
+
+static __always_inline void pagefault_disabled_inc(void)
+{
+	current->pagefault_disabled++;
+     798:	f9400b46 	ldr	x6, [x26, #16]
+	char *buf = area->vm_buf;
+     79c:	f8776a67 	ldr	x7, [x19, x23]
+     7a0:	b946e0c2 	ldr	w2, [x6, #1760]
+     7a4:	11000442 	add	w2, w2, #0x1
+     7a8:	b906e0c2 	str	w2, [x6, #1760]
+	if (area->vm_mm == ZS_MM_WO)
+     7ac:	b9401082 	ldr	w2, [x4, #16]
+     7b0:	7100085f 	cmp	w2, #0x2
+     7b4:	54000560 	b.eq	860 <zs_map_object+0x198>  // b.none
+     7b8:	f9001fb8 	str	x24, [x29, #56]
+	sizes[0] = PAGE_SIZE - off;
+     7bc:	52820018 	mov	w24, #0x1000                	// #4096
+     7c0:	4b010318 	sub	w24, w24, w1
+	sizes[1] = size - sizes[0];
+     7c4:	4b1800b5 	sub	w21, w5, w24
+     7c8:	f9400b44 	ldr	x4, [x26, #16]
+     7cc:	b946e082 	ldr	w2, [x4, #1760]
+     7d0:	11000442 	add	w2, w2, #0x1
+     7d4:	b906e082 	str	w2, [x4, #1760]
+ */
+#include <linux/vmstat.h>
+
+static __always_inline void *lowmem_page_address(const struct page *page)
+{
+	return page_to_virt(page);
+     7d8:	927a8000 	and	x0, x0, #0x7fffffffc0
+	memcpy(buf, addr + off, sizes[0]);
+     7dc:	aa1803e2 	mov	x2, x24
+     7e0:	925ae400 	and	x0, x0, #0xffffffc0ffffffff
+     7e4:	d37ae404 	lsl	x4, x0, #6
+     7e8:	aa0703e0 	mov	x0, x7
+     7ec:	b25a6484 	orr	x4, x4, #0xffffffc000000000
+     7f0:	8b010081 	add	x1, x4, x1
+     7f4:	94000000 	bl	0 <memcpy>
+     7f8:	aa0003e7 	mov	x7, x0
+}
+
+static __always_inline void pagefault_disabled_dec(void)
+{
+	current->pagefault_disabled--;
+     7fc:	f9400b41 	ldr	x1, [x26, #16]
+     800:	b946e020 	ldr	w0, [x1, #1760]
+     804:	51000400 	sub	w0, w0, #0x1
+     808:	b906e020 	str	w0, [x1, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     80c:	f9400b40 	ldr	x0, [x26, #16]
+     810:	b946e000 	ldr	w0, [x0, #1760]
+     814:	37f80720 	tbnz	w0, #31, 8f8 <zs_map_object+0x230>
+     818:	d538411a 	mrs	x26, sp_el0
+	current->pagefault_disabled++;
+     81c:	f9400b41 	ldr	x1, [x26, #16]
+     820:	b946e020 	ldr	w0, [x1, #1760]
+     824:	11000400 	add	w0, w0, #0x1
+     828:	b906e020 	str	w0, [x1, #1760]
+     82c:	d37a7f21 	ubfiz	x1, x25, #6, #32
+	memcpy(buf + sizes[0], addr, sizes[1]);
+     830:	93407ea2 	sxtw	x2, w21
+     834:	b25a6421 	orr	x1, x1, #0xffffffc000000000
+     838:	8b1800e0 	add	x0, x7, x24
+     83c:	94000000 	bl	0 <memcpy>
+	current->pagefault_disabled--;
+     840:	f9400b41 	ldr	x1, [x26, #16]
+     844:	b946e020 	ldr	w0, [x1, #1760]
+     848:	51000400 	sub	w0, w0, #0x1
+     84c:	b906e020 	str	w0, [x1, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     850:	f9400b40 	ldr	x0, [x26, #16]
+     854:	b946e000 	ldr	w0, [x0, #1760]
+     858:	37f804c0 	tbnz	w0, #31, 8f0 <zs_map_object+0x228>
+#define kmap_atomic_prot(page, prot)	kmap_atomic(page)
+
+static inline void __kunmap_atomic(void *addr)
+{
+	pagefault_enable();
+	preempt_enable();
+     85c:	f9401fb8 	ldr	x24, [x29, #56]
+	return area->vm_buf;
+     860:	f8776a61 	ldr	x1, [x19, x23]
+     864:	a9446bb9 	ldp	x25, x26, [x29, #64]
+     868:	1400000d 	b	89c <zs_map_object+0x1d4>
+     86c:	d503201f 	nop
+     870:	d5384102 	mrs	x2, sp_el0
+	current->pagefault_disabled++;
+     874:	f9400843 	ldr	x3, [x2, #16]
+     878:	b946e062 	ldr	w2, [x3, #1760]
+     87c:	11000442 	add	w2, w2, #0x1
+     880:	b906e062 	str	w2, [x3, #1760]
+     884:	927a8000 	and	x0, x0, #0x7fffffffc0
+     888:	925ae400 	and	x0, x0, #0xffffffc0ffffffff
+     88c:	d37ae400 	lsl	x0, x0, #6
+     890:	b25a6400 	orr	x0, x0, #0xffffffc000000000
+		area->vm_addr = kmap_atomic(page);
+     894:	f9000480 	str	x0, [x4, #8]
+		ret = area->vm_addr + off;
+     898:	8b010001 	add	x1, x0, x1
+     89c:	f8766a82 	ldr	x2, [x20, x22]
+		ret += ZS_HANDLE_SIZE;
+     8a0:	91002020 	add	x0, x1, #0x8
+}
+     8a4:	a94153f3 	ldp	x19, x20, [sp, #16]
+		ret += ZS_HANDLE_SIZE;
+     8a8:	7218005f 	tst	w2, #0x100
+}
+     8ac:	f9401bb7 	ldr	x23, [x29, #48]
+     8b0:	9a810000 	csel	x0, x0, x1, eq  // eq = none
+     8b4:	a9425bf5 	ldp	x21, x22, [sp, #32]
+     8b8:	a8c57bfd 	ldp	x29, x30, [sp], #80
+     8bc:	d65f03c0 	ret
+	WARN_ON_ONCE(in_interrupt());
+     8c0:	58000280 	ldr	x0, 910 <zs_map_object+0x248>
+     8c4:	39400001 	ldrb	w1, [x0]
+     8c8:	35fff161 	cbnz	w1, 6f4 <zs_map_object+0x2c>
+     8cc:	52800021 	mov	w1, #0x1                   	// #1
+     8d0:	39000001 	strb	w1, [x0]
+     8d4:	d4210000 	brk	#0x800
+     8d8:	17ffff87 	b	6f4 <zs_map_object+0x2c>
+     8dc:	d503201f 	nop
+     8e0:	a90363b7 	stp	x23, x24, [x29, #48]
+     8e4:	a9046bb9 	stp	x25, x26, [x29, #64]
+     8e8:	97fffee0 	bl	468 <get_zspage.isra.12.part.13>
+     8ec:	d503201f 	nop
+	WARN_ON(current->pagefault_disabled < 0);
+     8f0:	d4210000 	brk	#0x800
+     8f4:	17ffffda 	b	85c <zs_map_object+0x194>
+     8f8:	d4210000 	brk	#0x800
+     8fc:	17ffffc7 	b	818 <zs_map_object+0x150>
+     900:	f9001fb8 	str	x24, [x29, #56]
+     904:	f90027ba 	str	x26, [x29, #72]
+	BUG_ON(!pages[1]);
+     908:	d4210000 	brk	#0x800
+     90c:	d503201f 	nop
+	...
+
+0000000000000928 <zs_unmap_object>:
+{
+     928:	a9bc7bfd 	stp	x29, x30, [sp, #-64]!
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     92c:	d2dff7e6 	mov	x6, #0xffbf00000000        	// #281195803836416
+     930:	f2ffffe6 	movk	x6, #0xffff, lsl #48
+{
+     934:	910003fd 	mov	x29, sp
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     938:	580011c2 	ldr	x2, b70 <zs_unmap_object+0x248>
+{
+     93c:	f9000ff4 	str	x20, [sp, #24]
+     940:	aa0103f4 	mov	x20, x1
+	return *(unsigned long *)handle;
+     944:	f9400021 	ldr	x1, [x1]
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     948:	f9400042 	ldr	x2, [x2]
+     94c:	d35cfc23 	lsr	x3, x1, #28
+	*obj_idx = (obj & OBJ_INDEX_MASK);
+     950:	53016c21 	ubfx	w1, w1, #1, #27
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+     954:	cb823062 	sub	x2, x3, x2, asr #12
+     958:	d37ae442 	lsl	x2, x2, #6
+     95c:	8b060043 	add	x3, x2, x6
+	struct zspage *zspage = (struct zspage *)page->private;
+     960:	f9401865 	ldr	x5, [x3, #48]
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+     964:	b94000a4 	ldr	w4, [x5]
+     968:	12121c84 	and	w4, w4, #0x3fc000
+     96c:	7145809f 	cmp	w4, #0x160, lsl #12
+     970:	54000dc1 	b.ne	b28 <zs_unmap_object+0x200>  // b.any
+	*class_idx = zspage->class;
+     974:	794000a4 	ldrh	w4, [x5]
+	class = pool->size_class[class_idx];
+     978:	f9400405 	ldr	x5, [x0, #8]
+     97c:	d538d087 	mrs	x7, tpidr_el1
+     980:	d3422884 	ubfx	x4, x4, #2, #9
+	area = this_cpu_ptr(&zs_map_area);
+     984:	58000fa0 	ldr	x0, b78 <zs_unmap_object+0x250>
+	off = (class->size * obj_idx) & ~PAGE_MASK;
+     988:	f86478a4 	ldr	x4, [x5, x4, lsl #3]
+     98c:	b9404885 	ldr	w5, [x4, #72]
+     990:	1b017ca1 	mul	w1, w5, w1
+     994:	12002c24 	and	w4, w1, #0xfff
+     998:	aa0403e1 	mov	x1, x4
+	if (off + class->size <= PAGE_SIZE)
+     99c:	8b25c084 	add	x4, x4, w5, sxtw
+     9a0:	f140049f 	cmp	x4, #0x1, lsl #12
+     9a4:	54000369 	b.ls	a10 <zs_unmap_object+0xe8>  // b.plast
+     9a8:	f8666842 	ldr	x2, [x2, x6]
+     9ac:	f90017b6 	str	x22, [x29, #40]
+	if (unlikely(PageHugeObject(page)))
+     9b0:	7218005f 	tst	w2, #0x100
+     9b4:	54000c61 	b.ne	b40 <zs_unmap_object+0x218>  // b.any
+	return page->freelist;
+     9b8:	f9400876 	ldr	x22, [x3, #16]
+		BUG_ON(!pages[1]);
+     9bc:	b4000c36 	cbz	x22, b40 <zs_unmap_object+0x218>
+	area = this_cpu_ptr(&zs_map_area);
+     9c0:	8b0000e2 	add	x2, x7, x0
+	if (area->vm_mm == ZS_MM_RO)
+     9c4:	b9401042 	ldr	w2, [x2, #16]
+     9c8:	7100045f 	cmp	w2, #0x1
+     9cc:	54000421 	b.ne	a50 <zs_unmap_object+0x128>  // b.any
+     9d0:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+     9d4:	f9400822 	ldr	x2, [x1, #16]
+     9d8:	b946e040 	ldr	w0, [x2, #1760]
+     9dc:	51000400 	sub	w0, w0, #0x1
+     9e0:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     9e4:	f9400820 	ldr	x0, [x1, #16]
+     9e8:	b946e000 	ldr	w0, [x0, #1760]
+     9ec:	37f80b20 	tbnz	w0, #31, b50 <zs_unmap_object+0x228>
+     9f0:	f94017b6 	ldr	x22, [x29, #40]
+{
+#ifdef CONFIG_DEBUG_SPINLOCK
+	BUG_ON(!test_bit(bitnum, addr));
+#endif
+#if defined(CONFIG_SMP) || defined(CONFIG_DEBUG_SPINLOCK)
+	clear_bit_unlock(bitnum, addr);
+     9f4:	d5033bbf 	dmb	ish
+     9f8:	52800000 	mov	w0, #0x0                   	// #0
+     9fc:	aa1403e1 	mov	x1, x20
+     a00:	94000000 	bl	0 <clear_bit>
+}
+     a04:	f9400ff4 	ldr	x20, [sp, #24]
+     a08:	a8c47bfd 	ldp	x29, x30, [sp], #64
+     a0c:	d65f03c0 	ret
+     a10:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+     a14:	f9400822 	ldr	x2, [x1, #16]
+     a18:	b946e040 	ldr	w0, [x2, #1760]
+     a1c:	51000400 	sub	w0, w0, #0x1
+     a20:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     a24:	f9400820 	ldr	x0, [x1, #16]
+     a28:	b946e000 	ldr	w0, [x0, #1760]
+     a2c:	37f80860 	tbnz	w0, #31, b38 <zs_unmap_object+0x210>
+     a30:	d5033bbf 	dmb	ish
+     a34:	52800000 	mov	w0, #0x0                   	// #0
+     a38:	aa1403e1 	mov	x1, x20
+     a3c:	94000000 	bl	0 <clear_bit>
+     a40:	f9400ff4 	ldr	x20, [sp, #24]
+     a44:	a8c47bfd 	ldp	x29, x30, [sp], #64
+     a48:	d65f03c0 	ret
+     a4c:	d503201f 	nop
+     a50:	f9000bb3 	str	x19, [x29, #16]
+	off += ZS_HANDLE_SIZE;
+     a54:	11002021 	add	w1, w1, #0x8
+     a58:	f90013b5 	str	x21, [x29, #32]
+	size -= ZS_HANDLE_SIZE;
+     a5c:	510020a5 	sub	w5, w5, #0x8
+     a60:	a90363b7 	stp	x23, x24, [x29, #48]
+	sizes[0] = PAGE_SIZE - off;
+     a64:	52820015 	mov	w21, #0x1000                	// #4096
+     a68:	4b0102b5 	sub	w21, w21, w1
+	buf = buf + ZS_HANDLE_SIZE;
+     a6c:	f86068f7 	ldr	x23, [x7, x0]
+	sizes[1] = size - sizes[0];
+     a70:	4b1500b3 	sub	w19, w5, w21
+	buf = buf + ZS_HANDLE_SIZE;
+     a74:	910022f7 	add	x23, x23, #0x8
+     a78:	d5384118 	mrs	x24, sp_el0
+	current->pagefault_disabled++;
+     a7c:	f9400b02 	ldr	x2, [x24, #16]
+     a80:	b946e040 	ldr	w0, [x2, #1760]
+     a84:	11000400 	add	w0, w0, #0x1
+     a88:	b906e040 	str	w0, [x2, #1760]
+     a8c:	927a8063 	and	x3, x3, #0x7fffffffc0
+	memcpy(addr + off, buf, sizes[0]);
+     a90:	93407eb5 	sxtw	x21, w21
+     a94:	925ae463 	and	x3, x3, #0xffffffc0ffffffff
+     a98:	2a0103e0 	mov	w0, w1
+     a9c:	d37ae463 	lsl	x3, x3, #6
+     aa0:	aa1503e2 	mov	x2, x21
+     aa4:	b25a6463 	orr	x3, x3, #0xffffffc000000000
+     aa8:	aa1703e1 	mov	x1, x23
+     aac:	8b000060 	add	x0, x3, x0
+     ab0:	94000000 	bl	0 <memcpy>
+	current->pagefault_disabled--;
+     ab4:	f9400b01 	ldr	x1, [x24, #16]
+     ab8:	b946e020 	ldr	w0, [x1, #1760]
+     abc:	51000400 	sub	w0, w0, #0x1
+     ac0:	b906e020 	str	w0, [x1, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     ac4:	f9400b00 	ldr	x0, [x24, #16]
+     ac8:	b946e000 	ldr	w0, [x0, #1760]
+     acc:	37f804e0 	tbnz	w0, #31, b68 <zs_unmap_object+0x240>
+     ad0:	d5384118 	mrs	x24, sp_el0
+	current->pagefault_disabled++;
+     ad4:	f9400b01 	ldr	x1, [x24, #16]
+     ad8:	b946e020 	ldr	w0, [x1, #1760]
+     adc:	11000400 	add	w0, w0, #0x1
+     ae0:	b906e020 	str	w0, [x1, #1760]
+     ae4:	d37a7ec0 	ubfiz	x0, x22, #6, #32
+	memcpy(addr, buf + sizes[0], sizes[1]);
+     ae8:	93407e62 	sxtw	x2, w19
+     aec:	8b1502e1 	add	x1, x23, x21
+     af0:	b25a6400 	orr	x0, x0, #0xffffffc000000000
+     af4:	94000000 	bl	0 <memcpy>
+	current->pagefault_disabled--;
+     af8:	f9400b01 	ldr	x1, [x24, #16]
+     afc:	b946e020 	ldr	w0, [x1, #1760]
+     b00:	51000400 	sub	w0, w0, #0x1
+     b04:	b906e020 	str	w0, [x1, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     b08:	f9400b00 	ldr	x0, [x24, #16]
+     b0c:	b946e000 	ldr	w0, [x0, #1760]
+     b10:	37f80280 	tbnz	w0, #31, b60 <zs_unmap_object+0x238>
+     b14:	a94363b7 	ldp	x23, x24, [x29, #48]
+     b18:	f9400bb3 	ldr	x19, [x29, #16]
+     b1c:	f94013b5 	ldr	x21, [x29, #32]
+     b20:	17ffffac 	b	9d0 <zs_unmap_object+0xa8>
+     b24:	d503201f 	nop
+     b28:	a9025bb5 	stp	x21, x22, [x29, #32]
+     b2c:	a90363b7 	stp	x23, x24, [x29, #48]
+     b30:	f9000bb3 	str	x19, [x29, #16]
+     b34:	97fffe4d 	bl	468 <get_zspage.isra.12.part.13>
+     b38:	d4210000 	brk	#0x800
+     b3c:	17ffffbd 	b	a30 <zs_unmap_object+0x108>
+     b40:	a90363b7 	stp	x23, x24, [x29, #48]
+     b44:	f9000bb3 	str	x19, [x29, #16]
+     b48:	f90013b5 	str	x21, [x29, #32]
+		BUG_ON(!pages[1]);
+     b4c:	d4210000 	brk	#0x800
+     b50:	d4210000 	brk	#0x800
+     b54:	f94017b6 	ldr	x22, [x29, #40]
+     b58:	17ffffa7 	b	9f4 <zs_unmap_object+0xcc>
+     b5c:	d503201f 	nop
+     b60:	d4210000 	brk	#0x800
+     b64:	17ffffec 	b	b14 <zs_unmap_object+0x1ec>
+     b68:	d4210000 	brk	#0x800
+     b6c:	17ffffd9 	b	ad0 <zs_unmap_object+0x1a8>
+	...
+
+0000000000000b80 <obj_malloc.isra.22>:
+	return zspage->freeobj;
+     b80:	b9400847 	ldr	w7, [x2, #8]
+	handle |= OBJ_ALLOCATED_TAG;
+     b84:	b2400063 	orr	x3, x3, #0x1
+	struct page *first_page = zspage->first_page;
+     b88:	f9400844 	ldr	x4, [x2, #16]
+	offset = obj * class->size;
+     b8c:	1b007ce0 	mul	w0, w7, w0
+	m_offset = offset & ~PAGE_MASK;
+     b90:	92402c08 	and	x8, x0, #0xfff
+	nr_page = offset >> PAGE_SHIFT;
+     b94:	130c7c00 	asr	w0, w0, #12
+	for (i = 0; i < nr_page; i++)
+     b98:	7100001f 	cmp	w0, #0x0
+     b9c:	5400010d 	b.le	bbc <obj_malloc.isra.22+0x3c>
+     ba0:	52800005 	mov	w5, #0x0                   	// #0
+     ba4:	f9400086 	ldr	x6, [x4]
+	if (unlikely(PageHugeObject(page)))
+     ba8:	374005c6 	tbnz	w6, #8, c60 <obj_malloc.isra.22+0xe0>
+	return page->freelist;
+     bac:	f9400884 	ldr	x4, [x4, #16]
+	for (i = 0; i < nr_page; i++)
+     bb0:	110004a5 	add	w5, w5, #0x1
+     bb4:	6b05001f 	cmp	w0, w5
+     bb8:	54ffff61 	b.ne	ba4 <obj_malloc.isra.22+0x24>  // b.any
+     bbc:	d5384100 	mrs	x0, sp_el0
+	current->pagefault_disabled++;
+     bc0:	f9400805 	ldr	x5, [x0, #16]
+     bc4:	b946e0a0 	ldr	w0, [x5, #1760]
+     bc8:	11000400 	add	w0, w0, #0x1
+     bcc:	b906e0a0 	str	w0, [x5, #1760]
+     bd0:	d37a7c80 	ubfiz	x0, x4, #6, #32
+	link = (struct link_free *)vaddr + m_offset / sizeof(*link);
+     bd4:	927df105 	and	x5, x8, #0xfffffffffffffff8
+     bd8:	b25a6400 	orr	x0, x0, #0xffffffc000000000
+	set_freeobj(zspage, link->next >> OBJ_TAG_BITS);
+     bdc:	f8656806 	ldr	x6, [x0, x5]
+     be0:	d341fcc6 	lsr	x6, x6, #1
+     be4:	b9000846 	str	w6, [x2, #8]
+     be8:	f9400086 	ldr	x6, [x4]
+	if (likely(!PageHugeObject(m_page)))
+     bec:	721800df 	tst	w6, #0x100
+     bf0:	540003c1 	b.ne	c68 <obj_malloc.isra.22+0xe8>  // b.any
+		link->handle = handle;
+     bf4:	f8256803 	str	x3, [x0, x5]
+     bf8:	d5384103 	mrs	x3, sp_el0
+	current->pagefault_disabled--;
+     bfc:	f9400865 	ldr	x5, [x3, #16]
+     c00:	b946e0a0 	ldr	w0, [x5, #1760]
+     c04:	51000400 	sub	w0, w0, #0x1
+     c08:	b906e0a0 	str	w0, [x5, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     c0c:	f9400860 	ldr	x0, [x3, #16]
+     c10:	b946e000 	ldr	w0, [x0, #1760]
+     c14:	37f803e0 	tbnz	w0, #31, c90 <obj_malloc.isra.22+0x110>
+	zspage->inuse += val;
+     c18:	b9400443 	ldr	w3, [x2, #4]
+	obj = page_to_pfn(page) << OBJ_INDEX_BITS;
+     c1c:	d2dff7e5 	mov	x5, #0xffbf00000000        	// #281195803836416
+     c20:	580003c0 	ldr	x0, c98 <obj_malloc.isra.22+0x118>
+     c24:	f2ffffe5 	movk	x5, #0xffff, lsl #48
+	zspage->inuse += val;
+     c28:	11000463 	add	w3, w3, #0x1
+     c2c:	b9000443 	str	w3, [x2, #4]
+	obj |= obj_idx & OBJ_INDEX_MASK;
+     c30:	924068e7 	and	x7, x7, #0x7ffffff
+	class->stats.objs[type] += cnt;
+     c34:	f9400022 	ldr	x2, [x1]
+     c38:	91000442 	add	x2, x2, #0x1
+     c3c:	f9000022 	str	x2, [x1]
+	obj = page_to_pfn(page) << OBJ_INDEX_BITS;
+     c40:	f9400000 	ldr	x0, [x0]
+     c44:	934cfc00 	asr	x0, x0, #12
+     c48:	cb0018a0 	sub	x0, x5, x0, lsl #6
+     c4c:	cb000080 	sub	x0, x4, x0
+     c50:	9346fc00 	asr	x0, x0, #6
+	obj |= obj_idx & OBJ_INDEX_MASK;
+     c54:	aa006ce0 	orr	x0, x7, x0, lsl #27
+}
+     c58:	d37ff800 	lsl	x0, x0, #1
+     c5c:	d65f03c0 	ret
+		return NULL;
+     c60:	d2800004 	mov	x4, #0x0                   	// #0
+     c64:	17ffffd3 	b	bb0 <obj_malloc.isra.22+0x30>
+		zspage->first_page->index = handle;
+     c68:	f9400840 	ldr	x0, [x2, #16]
+     c6c:	f9000803 	str	x3, [x0, #16]
+     c70:	d5384103 	mrs	x3, sp_el0
+	current->pagefault_disabled--;
+     c74:	f9400865 	ldr	x5, [x3, #16]
+     c78:	b946e0a0 	ldr	w0, [x5, #1760]
+     c7c:	51000400 	sub	w0, w0, #0x1
+     c80:	b906e0a0 	str	w0, [x5, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     c84:	f9400860 	ldr	x0, [x3, #16]
+     c88:	b946e000 	ldr	w0, [x0, #1760]
+     c8c:	36fffc60 	tbz	w0, #31, c18 <obj_malloc.isra.22+0x98>
+     c90:	d4210000 	brk	#0x800
+     c94:	17ffffe1 	b	c18 <obj_malloc.isra.22+0x98>
+	...
+
+0000000000000ca0 <zs_malloc>:
+{
+     ca0:	a9b77bfd 	stp	x29, x30, [sp, #-144]!
+	if (unlikely(!size || size > ZS_MAX_ALLOC_SIZE))
+     ca4:	d1000423 	sub	x3, x1, #0x1
+     ca8:	f13ffc7f 	cmp	x3, #0xfff
+{
+     cac:	910003fd 	mov	x29, sp
+     cb0:	f9001ff8 	str	x24, [sp, #56]
+	if (unlikely(!size || size > ZS_MAX_ALLOC_SIZE))
+     cb4:	54001088 	b.hi	ec4 <zs_malloc+0x224>  // b.pmore
+     cb8:	a90153b3 	stp	x19, x20, [x29, #16]
+     cbc:	aa0003f4 	mov	x20, x0
+     cc0:	a9025bb5 	stp	x21, x22, [x29, #32]
+	return (unsigned long)kmem_cache_alloc(pool->handle_cachep,
+     cc4:	12800155 	mov	w21, #0xfffffff5            	// #-11
+     cc8:	f9001bb7 	str	x23, [x29, #48]
+     ccc:	0a150055 	and	w21, w2, w21
+     cd0:	2a0203f6 	mov	w22, w2
+     cd4:	aa0103f3 	mov	x19, x1
+     cd8:	f9400800 	ldr	x0, [x0, #16]
+     cdc:	2a1503e1 	mov	w1, w21
+     ce0:	94000000 	bl	0 <kmem_cache_alloc>
+     ce4:	aa0003f7 	mov	x23, x0
+	if (!handle)
+     ce8:	b4000e80 	cbz	x0, eb8 <zs_malloc+0x218>
+	return min(zs_size_classes - 1, idx);
+     cec:	580022a0 	ldr	x0, 1140 <zs_malloc+0x4a0>
+	size += ZS_HANDLE_SIZE;
+     cf0:	91002262 	add	x2, x19, #0x8
+		idx = DIV_ROUND_UP(size - ZS_MIN_ALLOC_SIZE,
+     cf4:	d1002661 	sub	x1, x19, #0x9
+     cf8:	f100805f 	cmp	x2, #0x20
+     cfc:	d344fc21 	lsr	x1, x1, #4
+	class = pool->size_class[get_size_class_index(size)];
+     d00:	f9400682 	ldr	x2, [x20, #8]
+		idx = DIV_ROUND_UP(size - ZS_MIN_ALLOC_SIZE,
+     d04:	1a8193e1 	csel	w1, wzr, w1, ls  // ls = plast
+	return (unsigned long)kmem_cache_alloc(pool->handle_cachep,
+     d08:	aa1703f8 	mov	x24, x23
+	return min(zs_size_classes - 1, idx);
+     d0c:	b9400000 	ldr	w0, [x0]
+     d10:	51000400 	sub	w0, w0, #0x1
+     d14:	6b01001f 	cmp	w0, w1
+     d18:	1a81d001 	csel	w1, w0, w1, le
+	class = pool->size_class[get_size_class_index(size)];
+     d1c:	f861d853 	ldr	x19, [x2, w1, sxtw #3]
+	raw_spin_lock_init(&(_lock)->rlock);		\
+} while (0)
+
+static __always_inline void spin_lock(spinlock_t *lock)
+{
+	raw_spin_lock(&lock->rlock);
+     d20:	aa1303e0 	mov	x0, x19
+     d24:	94000000 	bl	0 <_raw_spin_lock>
+     d28:	9100a263 	add	x3, x19, #0x28
+     d2c:	d1002260 	sub	x0, x19, #0x8
+     d30:	f9400061 	ldr	x1, [x3]
+		zspage = list_first_entry_or_null(&class->fullness_list[i],
+     d34:	eb01007f 	cmp	x3, x1
+     d38:	d1004063 	sub	x3, x3, #0x10
+     d3c:	54000060 	b.eq	d48 <zs_malloc+0xa8>  // b.none
+		if (zspage)
+     d40:	f1006029 	subs	x9, x1, #0x18
+     d44:	54000921 	b.ne	e68 <zs_malloc+0x1c8>  // b.any
+	for (i = ZS_ALMOST_FULL; i >= ZS_EMPTY; i--) {
+     d48:	eb03001f 	cmp	x0, x3
+     d4c:	54ffff21 	b.ne	d30 <zs_malloc+0x90>  // b.any
+	asm volatile(ARM64_LSE_ATOMIC_INSN(
+     d50:	79400260 	ldrh	w0, [x19]
+     d54:	11000400 	add	w0, w0, #0x1
+     d58:	489ffe60 	stlrh	w0, [x19]
+	return kmem_cache_alloc(pool->zspage_cachep,
+     d5c:	f9400e80 	ldr	x0, [x20, #24]
+     d60:	2a1503e1 	mov	w1, w21
+     d64:	94000000 	bl	0 <kmem_cache_alloc>
+     d68:	aa0003f5 	mov	x21, x0
+	if (!zspage)
+     d6c:	b40006c0 	cbz	x0, e44 <zs_malloc+0x1a4>
+	memset(zspage, 0, sizeof(struct zspage));
+     d70:	a9007ebf 	stp	xzr, xzr, [x21]
+	zspage->magic = ZSPAGE_MAGIC;
+     d74:	52800000 	mov	w0, #0x0                   	// #0
+     d78:	52800b01 	mov	w1, #0x58                  	// #88
+	memset(zspage, 0, sizeof(struct zspage));
+     d7c:	a9017ebf 	stp	xzr, xzr, [x21, #16]
+	zspage->magic = ZSPAGE_MAGIC;
+     d80:	33121c20 	bfi	w0, w1, #14, #8
+	memset(zspage, 0, sizeof(struct zspage));
+     d84:	f90012bf 	str	xzr, [x21, #32]
+	zspage->magic = ZSPAGE_MAGIC;
+     d88:	b90002a0 	str	w0, [x21]
+	for (i = 0; i < class->pages_per_zspage; i++) {
+     d8c:	b9405260 	ldr	w0, [x19, #80]
+     d90:	7100001f 	cmp	w0, #0x0
+     d94:	54000c8d 	b.le	f24 <zs_malloc+0x284>
+     d98:	a9046bb9 	stp	x25, x26, [x29, #64]
+		pages[i] = page;
+     d9c:	9101c3ba 	add	x26, x29, #0x70
+     da0:	a90573bb 	stp	x27, x28, [x29, #80]
+	for (i = 0; i < class->pages_per_zspage; i++) {
+     da4:	d2800019 	mov	x25, #0x0                   	// #0
+     da8:	1400000a 	b	dd0 <zs_malloc+0x130>
+     dac:	d503201f 	nop
+		inc_zone_page_state(page, NR_ZSPAGES);
+     db0:	528001a1 	mov	w1, #0xd                   	// #13
+     db4:	94000000 	bl	0 <inc_zone_page_state>
+		pages[i] = page;
+     db8:	f8397b5b 	str	x27, [x26, x25, lsl #3]
+     dbc:	11000720 	add	w0, w25, #0x1
+	for (i = 0; i < class->pages_per_zspage; i++) {
+     dc0:	b940527c 	ldr	w28, [x19, #80]
+     dc4:	91000739 	add	x25, x25, #0x1
+     dc8:	6b00039f 	cmp	w28, w0
+     dcc:	5400086d 	b.le	ed8 <zs_malloc+0x238>
+
+static inline struct page *
+__alloc_pages(gfp_t gfp_mask, unsigned int order,
+		struct zonelist *zonelist)
+{
+	return __alloc_pages_nodemask(gfp_mask, order, zonelist, NULL);
+     dd0:	58001bc2 	ldr	x2, 1148 <zs_malloc+0x4a8>
+     dd4:	d2800003 	mov	x3, #0x0                   	// #0
+     dd8:	52800001 	mov	w1, #0x0                   	// #0
+     ddc:	2a1603e0 	mov	w0, w22
+     de0:	94000000 	bl	0 <__alloc_pages_nodemask>
+     de4:	aa0003fb 	mov	x27, x0
+		if (!page) {
+     de8:	b5fffe40 	cbnz	x0, db0 <zs_malloc+0x110>
+			while (--i >= 0) {
+     dec:	51000736 	sub	w22, w25, #0x1
+     df0:	34000219 	cbz	w25, e30 <zs_malloc+0x190>
+     df4:	937d7ed6 	sbfiz	x22, x22, #3, #32
+     df8:	9101c3a0 	add	x0, x29, #0x70
+     dfc:	51000733 	sub	w19, w25, #0x1
+     e00:	cb334ed3 	sub	x19, x22, w19, uxtw #3
+     e04:	8b160016 	add	x22, x0, x22
+     e08:	9101a3a0 	add	x0, x29, #0x68
+     e0c:	8b000273 	add	x19, x19, x0
+				dec_zone_page_state(pages[i], NR_ZSPAGES);
+     e10:	f94002c0 	ldr	x0, [x22]
+     e14:	528001a1 	mov	w1, #0xd                   	// #13
+     e18:	94000000 	bl	0 <dec_zone_page_state>
+				__free_page(pages[i]);
+     e1c:	f85f86c0 	ldr	x0, [x22], #-8
+     e20:	52800001 	mov	w1, #0x0                   	// #0
+     e24:	94000000 	bl	0 <__free_pages>
+			while (--i >= 0) {
+     e28:	eb16027f 	cmp	x19, x22
+     e2c:	54ffff21 	b.ne	e10 <zs_malloc+0x170>  // b.any
+	kmem_cache_free(pool->zspage_cachep, zspage);
+     e30:	f9400e80 	ldr	x0, [x20, #24]
+     e34:	aa1503e1 	mov	x1, x21
+     e38:	94000000 	bl	0 <kmem_cache_free>
+     e3c:	a9446bb9 	ldp	x25, x26, [x29, #64]
+     e40:	a94573bb 	ldp	x27, x28, [x29, #80]
+	kmem_cache_free(pool->handle_cachep, (void *)handle);
+     e44:	aa1703e1 	mov	x1, x23
+     e48:	f9400a80 	ldr	x0, [x20, #16]
+		return 0;
+     e4c:	d2800018 	mov	x24, #0x0                   	// #0
+	kmem_cache_free(pool->handle_cachep, (void *)handle);
+     e50:	94000000 	bl	0 <kmem_cache_free>
+		return 0;
+     e54:	f9401bb7 	ldr	x23, [x29, #48]
+     e58:	a94153b3 	ldp	x19, x20, [x29, #16]
+     e5c:	a9425bb5 	ldp	x21, x22, [x29, #32]
+     e60:	14000012 	b	ea8 <zs_malloc+0x208>
+     e64:	d503201f 	nop
+		obj = obj_malloc(class, zspage, handle);
+     e68:	b9404a60 	ldr	w0, [x19, #72]
+     e6c:	aa1703e3 	mov	x3, x23
+     e70:	aa0903e2 	mov	x2, x9
+     e74:	91020261 	add	x1, x19, #0x80
+     e78:	97ffff42 	bl	b80 <obj_malloc.isra.22>
+     e7c:	aa0003ec 	mov	x12, x0
+		fix_fullness_group(class, zspage);
+     e80:	aa0903e1 	mov	x1, x9
+     e84:	aa1303e0 	mov	x0, x19
+     e88:	97fffd7c 	bl	478 <fix_fullness_group>
+	case 8: *(volatile __u64 *)p = *(__u64 *)res; break;
+     e8c:	f90002ec 	str	x12, [x23]
+     e90:	79400260 	ldrh	w0, [x19]
+     e94:	11000400 	add	w0, w0, #0x1
+     e98:	489ffe60 	stlrh	w0, [x19]
+		return handle;
+     e9c:	a94153b3 	ldp	x19, x20, [x29, #16]
+     ea0:	a9425bb5 	ldp	x21, x22, [x29, #32]
+     ea4:	f9401bb7 	ldr	x23, [x29, #48]
+}
+     ea8:	aa1803e0 	mov	x0, x24
+     eac:	f9401ff8 	ldr	x24, [sp, #56]
+     eb0:	a8c97bfd 	ldp	x29, x30, [sp], #144
+     eb4:	d65f03c0 	ret
+     eb8:	a94153b3 	ldp	x19, x20, [x29, #16]
+     ebc:	a9425bb5 	ldp	x21, x22, [x29, #32]
+     ec0:	f9401bb7 	ldr	x23, [x29, #48]
+		return 0;
+     ec4:	d2800018 	mov	x24, #0x0                   	// #0
+}
+     ec8:	aa1803e0 	mov	x0, x24
+     ecc:	f9401ff8 	ldr	x24, [sp, #56]
+     ed0:	a8c97bfd 	ldp	x29, x30, [sp], #144
+     ed4:	d65f03c0 	ret
+	for (i = 0; i < nr_pages; i++) {
+     ed8:	7100039f 	cmp	w28, #0x0
+     edc:	5400020d 	b.le	f1c <zs_malloc+0x27c>
+     ee0:	51000782 	sub	w2, w28, #0x1
+     ee4:	d2800016 	mov	x22, #0x0                   	// #0
+	struct page *prev_page = NULL;
+     ee8:	d2800000 	mov	x0, #0x0                   	// #0
+		page = pages[i];
+     eec:	f8767b59 	ldr	x25, [x26, x22, lsl #3]
+     ef0:	2a1603fb 	mov	w27, w22
+		page->freelist = NULL;
+     ef4:	f9000b3f 	str	xzr, [x25, #16]
+		set_page_private(page, (unsigned long)zspage);
+     ef8:	f9001b35 	str	x21, [x25, #48]
+		if (i == 0) {
+     efc:	b4000f36 	cbz	x22, 10e0 <zs_malloc+0x440>
+			prev_page->freelist = page;
+     f00:	f9000819 	str	x25, [x0, #16]
+     f04:	910006d6 	add	x22, x22, #0x1
+		if (i == nr_pages - 1)
+     f08:	6b02037f 	cmp	w27, w2
+     f0c:	540010e0 	b.eq	1128 <zs_malloc+0x488>  // b.none
+		prev_page = page;
+     f10:	aa1903e0 	mov	x0, x25
+	for (i = 0; i < nr_pages; i++) {
+     f14:	6b16039f 	cmp	w28, w22
+     f18:	54fffeac 	b.gt	eec <zs_malloc+0x24c>
+     f1c:	a9446bb9 	ldp	x25, x26, [x29, #64]
+     f20:	a94573bb 	ldp	x27, x28, [x29, #80]
+	init_zspage(class, zspage);
+     f24:	f9400aa6 	ldr	x6, [x21, #16]
+	while (page) {
+     f28:	b4000626 	cbz	x6, fec <zs_malloc+0x34c>
+     f2c:	92dff7e7 	mov	x7, #0xffff0040ffffffff    	// #-281195803836417
+	unsigned int freeobj = 1;
+     f30:	52800024 	mov	w4, #0x1                   	// #1
+	unsigned long off = 0;
+     f34:	d2800001 	mov	x1, #0x0                   	// #0
+     f38:	f2e00007 	movk	x7, #0x0, lsl #48
+			link->next = -1 << OBJ_TAG_BITS;
+     f3c:	92800028 	mov	x8, #0xfffffffffffffffe    	// #-2
+		set_first_obj_offset(page, off);
+     f40:	b90018c1 	str	w1, [x6, #24]
+     f44:	d5384100 	mrs	x0, sp_el0
+	current->pagefault_disabled++;
+     f48:	f9400802 	ldr	x2, [x0, #16]
+     f4c:	b946e040 	ldr	w0, [x2, #1760]
+     f50:	11000400 	add	w0, w0, #0x1
+     f54:	b906e040 	str	w0, [x2, #1760]
+     f58:	8a0700c0 	and	x0, x6, x7
+		while ((off += class->size) < PAGE_SIZE) {
+     f5c:	b9804a63 	ldrsw	x3, [x19, #72]
+     f60:	d37ae400 	lsl	x0, x0, #6
+		link = (struct link_free *)vaddr + off / sizeof(*link);
+     f64:	927df022 	and	x2, x1, #0xfffffffffffffff8
+     f68:	b25a6400 	orr	x0, x0, #0xffffffc000000000
+		while ((off += class->size) < PAGE_SIZE) {
+     f6c:	8b010061 	add	x1, x3, x1
+		link = (struct link_free *)vaddr + off / sizeof(*link);
+     f70:	8b020000 	add	x0, x0, x2
+		while ((off += class->size) < PAGE_SIZE) {
+     f74:	f13ffc3f 	cmp	x1, #0xfff
+     f78:	54000188 	b.hi	fa8 <zs_malloc+0x308>  // b.pmore
+     f7c:	531f7882 	lsl	w2, w4, #1
+			link->next = freeobj++ << OBJ_TAG_BITS;
+     f80:	2a0203e3 	mov	w3, w2
+     f84:	f9000003 	str	x3, [x0]
+     f88:	11000484 	add	w4, w4, #0x1
+     f8c:	11000842 	add	w2, w2, #0x2
+			link += class->size / sizeof(*link);
+     f90:	b9804a63 	ldrsw	x3, [x19, #72]
+     f94:	927df065 	and	x5, x3, #0xfffffffffffffff8
+		while ((off += class->size) < PAGE_SIZE) {
+     f98:	8b030021 	add	x1, x1, x3
+			link += class->size / sizeof(*link);
+     f9c:	8b050000 	add	x0, x0, x5
+		while ((off += class->size) < PAGE_SIZE) {
+     fa0:	f13ffc3f 	cmp	x1, #0xfff
+     fa4:	54fffee9 	b.ls	f80 <zs_malloc+0x2e0>  // b.plast
+     fa8:	f94000c2 	ldr	x2, [x6]
+	if (unlikely(PageHugeObject(page)))
+     fac:	374006a2 	tbnz	w2, #8, 1080 <zs_malloc+0x3e0>
+	return page->freelist;
+     fb0:	f94008c6 	ldr	x6, [x6, #16]
+		if (next_page) {
+     fb4:	b4000666 	cbz	x6, 1080 <zs_malloc+0x3e0>
+			link->next = freeobj++ << OBJ_TAG_BITS;
+     fb8:	531f7882 	lsl	w2, w4, #1
+     fbc:	11000484 	add	w4, w4, #0x1
+     fc0:	f9000002 	str	x2, [x0]
+     fc4:	d5384102 	mrs	x2, sp_el0
+	current->pagefault_disabled--;
+     fc8:	f9400843 	ldr	x3, [x2, #16]
+     fcc:	b946e060 	ldr	w0, [x3, #1760]
+     fd0:	51000400 	sub	w0, w0, #0x1
+     fd4:	b906e060 	str	w0, [x3, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+     fd8:	f9400840 	ldr	x0, [x2, #16]
+     fdc:	b946e000 	ldr	w0, [x0, #1760]
+     fe0:	37f80700 	tbnz	w0, #31, 10c0 <zs_malloc+0x420>
+		off %= PAGE_SIZE;
+     fe4:	92402c21 	and	x1, x1, #0xfff
+	while (page) {
+     fe8:	b5fffac6 	cbnz	x6, f40 <zs_malloc+0x2a0>
+	zspage->freeobj = obj;
+     fec:	b9000abf 	str	wzr, [x21, #8]
+     ff0:	aa1303e0 	mov	x0, x19
+     ff4:	94000000 	bl	0 <_raw_spin_lock>
+	obj = obj_malloc(class, zspage, handle);
+     ff8:	b9404a60 	ldr	w0, [x19, #72]
+     ffc:	91020261 	add	x1, x19, #0x80
+    1000:	aa1703e3 	mov	x3, x23
+    1004:	aa1503e2 	mov	x2, x21
+    1008:	97fffede 	bl	b80 <obj_malloc.isra.22>
+    100c:	aa0003ea 	mov	x10, x0
+	return zspage->inuse;
+    1010:	b94006a1 	ldr	w1, [x21, #4]
+	newfg = get_fullness_group(class, zspage);
+    1014:	b9404e60 	ldr	w0, [x19, #76]
+	if (inuse == 0)
+    1018:	350003c1 	cbnz	w1, 1090 <zs_malloc+0x3f0>
+    101c:	52800009 	mov	w9, #0x0                   	// #0
+		fg = ZS_EMPTY;
+    1020:	52800002 	mov	w2, #0x0                   	// #0
+	insert_zspage(class, zspage, newfg);
+    1024:	aa1503e1 	mov	x1, x21
+    1028:	aa1303e0 	mov	x0, x19
+    102c:	97fffbf5 	bl	0 <insert_zspage>
+	zspage->class = class_idx;
+    1030:	b9405661 	ldr	w1, [x19, #84]
+ATOMIC64_OPS(add, add)
+    1034:	91008283 	add	x3, x20, #0x20
+    1038:	794002a0 	ldrh	w0, [x21]
+    103c:	f90002ea 	str	x10, [x23]
+    1040:	331e2020 	bfi	w0, w1, #2, #9
+    1044:	790002a0 	strh	w0, [x21]
+	zspage->fullness = fullness;
+    1048:	33000520 	bfxil	w0, w9, #0, #2
+    104c:	390002a0 	strb	w0, [x21]
+	atomic_long_add(class->pages_per_zspage,
+    1050:	b9805260 	ldrsw	x0, [x19, #80]
+    1054:	f9800071 	prfm	pstl1strm, [x3]
+    1058:	c85f7c61 	ldxr	x1, [x3]
+    105c:	8b000021 	add	x1, x1, x0
+    1060:	c8027c61 	stxr	w2, x1, [x3]
+    1064:	35ffffa2 	cbnz	w2, 1058 <zs_malloc+0x3b8>
+	class->stats.objs[type] += cnt;
+    1068:	f9403e60 	ldr	x0, [x19, #120]
+	zs_stat_inc(class, OBJ_ALLOCATED, class->objs_per_zspage);
+    106c:	b9804e61 	ldrsw	x1, [x19, #76]
+	class->stats.objs[type] += cnt;
+    1070:	8b010000 	add	x0, x0, x1
+    1074:	f9003e60 	str	x0, [x19, #120]
+    1078:	17ffff86 	b	e90 <zs_malloc+0x1f0>
+    107c:	d503201f 	nop
+			link->next = -1 << OBJ_TAG_BITS;
+    1080:	d2800006 	mov	x6, #0x0                   	// #0
+    1084:	f9000008 	str	x8, [x0]
+    1088:	17ffffcf 	b	fc4 <zs_malloc+0x324>
+    108c:	d503201f 	nop
+	else if (inuse == objs_per_zspage)
+    1090:	6b01001f 	cmp	w0, w1
+    1094:	540001a0 	b.eq	10c8 <zs_malloc+0x428>  // b.none
+	else if (inuse <= 3 * objs_per_zspage / fullness_threshold_frac)
+    1098:	0b000400 	add	w0, w0, w0, lsl #1
+    109c:	7100001f 	cmp	w0, #0x0
+    10a0:	11000c02 	add	w2, w0, #0x3
+    10a4:	1a80b040 	csel	w0, w2, w0, lt  // lt = tstop
+    10a8:	6b80083f 	cmp	w1, w0, asr #2
+    10ac:	5400014c 	b.gt	10d4 <zs_malloc+0x434>
+    10b0:	52800029 	mov	w9, #0x1                   	// #1
+		fg = ZS_ALMOST_EMPTY;
+    10b4:	2a0903e2 	mov	w2, w9
+    10b8:	17ffffdb 	b	1024 <zs_malloc+0x384>
+    10bc:	d503201f 	nop
+    10c0:	d4210000 	brk	#0x800
+    10c4:	17ffffc8 	b	fe4 <zs_malloc+0x344>
+	else if (inuse == objs_per_zspage)
+    10c8:	52800069 	mov	w9, #0x3                   	// #3
+		fg = ZS_FULL;
+    10cc:	2a0903e2 	mov	w2, w9
+    10d0:	17ffffd5 	b	1024 <zs_malloc+0x384>
+	else if (inuse <= 3 * objs_per_zspage / fullness_threshold_frac)
+    10d4:	52800049 	mov	w9, #0x2                   	// #2
+		fg = ZS_ALMOST_FULL;
+    10d8:	2a0903e2 	mov	w2, w9
+    10dc:	17ffffd2 	b	1024 <zs_malloc+0x384>
+			zspage->first_page = page;
+    10e0:	f9000ab9 	str	x25, [x21, #16]
+PAGEFLAG(Private, private, PF_ANY) __SETPAGEFLAG(Private, private, PF_ANY)
+    10e4:	52800160 	mov	w0, #0xb                   	// #11
+    10e8:	b9006fa2 	str	w2, [x29, #108]
+    10ec:	aa1903e1 	mov	x1, x25
+    10f0:	94000000 	bl	0 <set_bit>
+			if (unlikely(class->objs_per_zspage == 1 &&
+    10f4:	b9404e60 	ldr	w0, [x19, #76]
+    10f8:	b9406fa2 	ldr	w2, [x29, #108]
+    10fc:	7100041f 	cmp	w0, #0x1
+    1100:	54fff021 	b.ne	f04 <zs_malloc+0x264>  // b.any
+    1104:	b9405260 	ldr	w0, [x19, #80]
+    1108:	7100041f 	cmp	w0, #0x1
+    110c:	54ffefc1 	b.ne	f04 <zs_malloc+0x264>  // b.any
+    1110:	b9006fa2 	str	w2, [x29, #108]
+PAGEFLAG(OwnerPriv1, owner_priv_1, PF_ANY)
+    1114:	aa1903e1 	mov	x1, x25
+    1118:	52800100 	mov	w0, #0x8                   	// #8
+    111c:	94000000 	bl	0 <set_bit>
+    1120:	b9406fa2 	ldr	w2, [x29, #108]
+    1124:	17ffff78 	b	f04 <zs_malloc+0x264>
+    1128:	b9006fa2 	str	w2, [x29, #108]
+PAGEFLAG(Private2, private_2, PF_ANY) TESTSCFLAG(Private2, private_2, PF_ANY)
+    112c:	aa1903e1 	mov	x1, x25
+    1130:	52800180 	mov	w0, #0xc                   	// #12
+    1134:	94000000 	bl	0 <set_bit>
+    1138:	b9406fa2 	ldr	w2, [x29, #108]
+    113c:	17ffff75 	b	f10 <zs_malloc+0x270>
+	...
+
+0000000000001150 <obj_free.isra.23>:
+static void obj_free(struct size_class *class, unsigned long obj)
+    1150:	a9bf7bfd 	stp	x29, x30, [sp, #-16]!
+	obj &= ~OBJ_ALLOCATED_TAG;
+    1154:	927ff842 	and	x2, x2, #0xfffffffffffffffe
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1158:	d35cfc43 	lsr	x3, x2, #28
+    115c:	d2dff7e5 	mov	x5, #0xffbf00000000        	// #281195803836416
+static void obj_free(struct size_class *class, unsigned long obj)
+    1160:	910003fd 	mov	x29, sp
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1164:	580005a4 	ldr	x4, 1218 <obj_free.isra.23+0xc8>
+    1168:	f2ffffe5 	movk	x5, #0xffff, lsl #48
+	*obj_idx = (obj & OBJ_INDEX_MASK);
+    116c:	53016c42 	ubfx	w2, w2, #1, #27
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1170:	f9400084 	ldr	x4, [x4]
+	f_offset = (class->size * f_objidx) & ~PAGE_MASK;
+    1174:	1b027c00 	mul	w0, w0, w2
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1178:	cb843063 	sub	x3, x3, x4, asr #12
+    117c:	8b0318a3 	add	x3, x5, x3, lsl #6
+	struct zspage *zspage = (struct zspage *)page->private;
+    1180:	f9401864 	ldr	x4, [x3, #48]
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+    1184:	b9400085 	ldr	w5, [x4]
+    1188:	12121ca5 	and	w5, w5, #0x3fc000
+    118c:	714580bf 	cmp	w5, #0x160, lsl #12
+    1190:	540003c1 	b.ne	1208 <obj_free.isra.23+0xb8>  // b.any
+    1194:	12002c00 	and	w0, w0, #0xfff
+    1198:	d5384105 	mrs	x5, sp_el0
+	current->pagefault_disabled++;
+    119c:	f94008a7 	ldr	x7, [x5, #16]
+    11a0:	b946e0e6 	ldr	w6, [x7, #1760]
+    11a4:	110004c6 	add	w6, w6, #0x1
+    11a8:	b906e0e6 	str	w6, [x7, #1760]
+    11ac:	927a8063 	and	x3, x3, #0x7fffffffc0
+	link->next = get_freeobj(zspage) << OBJ_TAG_BITS;
+    11b0:	b9400886 	ldr	w6, [x4, #8]
+    11b4:	925ae463 	and	x3, x3, #0xffffffc0ffffffff
+    11b8:	d37ae463 	lsl	x3, x3, #6
+    11bc:	b25a6463 	orr	x3, x3, #0xffffffc000000000
+    11c0:	531f78c6 	lsl	w6, w6, #1
+    11c4:	f8204866 	str	x6, [x3, w0, uxtw]
+	current->pagefault_disabled--;
+    11c8:	f94008a3 	ldr	x3, [x5, #16]
+    11cc:	b946e060 	ldr	w0, [x3, #1760]
+    11d0:	51000400 	sub	w0, w0, #0x1
+    11d4:	b906e060 	str	w0, [x3, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    11d8:	f94008a0 	ldr	x0, [x5, #16]
+    11dc:	b946e000 	ldr	w0, [x0, #1760]
+    11e0:	37f80180 	tbnz	w0, #31, 1210 <obj_free.isra.23+0xc0>
+	zspage->inuse += val;
+    11e4:	b9400480 	ldr	w0, [x4, #4]
+    11e8:	51000400 	sub	w0, w0, #0x1
+	zspage->freeobj = obj;
+    11ec:	29008880 	stp	w0, w2, [x4, #4]
+	class->stats.objs[type] -= cnt;
+    11f0:	f9400020 	ldr	x0, [x1]
+}
+    11f4:	a8c17bfd 	ldp	x29, x30, [sp], #16
+	class->stats.objs[type] -= cnt;
+    11f8:	d1000400 	sub	x0, x0, #0x1
+    11fc:	f9000020 	str	x0, [x1]
+}
+    1200:	d65f03c0 	ret
+    1204:	d503201f 	nop
+    1208:	97fffc98 	bl	468 <get_zspage.isra.12.part.13>
+    120c:	d503201f 	nop
+    1210:	d4210000 	brk	#0x800
+    1214:	17fffff4 	b	11e4 <obj_free.isra.23+0x94>
+	...
+
+0000000000001220 <zs_create_pool>:
+{
+    1220:	a9ba7bfd 	stp	x29, x30, [sp, #-96]!
+    1224:	52901801 	mov	w1, #0x80c0                	// #32960
+    1228:	72a04801 	movk	w1, #0x240, lsl #16
+    122c:	910003fd 	mov	x29, sp
+    1230:	f9000bf3 	str	x19, [sp, #16]
+			return kmem_cache_alloc_trace(kmalloc_caches[index],
+    1234:	580015b3 	ldr	x19, 14e8 <zs_create_pool+0x2c8>
+    1238:	f90013f5 	str	x21, [sp, #32]
+    123c:	aa0003f5 	mov	x21, x0
+    1240:	f9002ffc 	str	x28, [sp, #88]
+	void *ret = kmem_cache_alloc(s, flags);
+    1244:	f9401e60 	ldr	x0, [x19, #56]
+    1248:	94000000 	bl	0 <kmem_cache_alloc>
+    124c:	aa0003fc 	mov	x28, x0
+	if (!pool)
+    1250:	b4000e40 	cbz	x0, 1418 <zs_create_pool+0x1f8>
+    1254:	f9000fb4 	str	x20, [x29, #24]
+	pool->size_class = kcalloc(zs_size_classes, sizeof(struct size_class *),
+    1258:	580014d4 	ldr	x20, 14f0 <zs_create_pool+0x2d0>
+    125c:	b9800280 	ldrsw	x0, [x20]
+ * @size: element size.
+ * @flags: the type of memory to allocate (see kmalloc).
+ */
+static inline void *kmalloc_array(size_t n, size_t size, gfp_t flags)
+{
+	if (size != 0 && n > SIZE_MAX / size)
+    1260:	d37dfc01 	lsr	x1, x0, #61
+    1264:	b5001341 	cbnz	x1, 14cc <zs_create_pool+0x2ac>
+		return NULL;
+	if (__builtin_constant_p(n) && __builtin_constant_p(size))
+		return kmalloc(n * size, flags);
+	return __kmalloc(n * size, flags);
+    1268:	52901801 	mov	w1, #0x80c0                	// #32960
+    126c:	d37df000 	lsl	x0, x0, #3
+    1270:	72a04801 	movk	w1, #0x240, lsl #16
+    1274:	94000000 	bl	0 <__kmalloc>
+    1278:	f9000780 	str	x0, [x28, #8]
+	if (!pool->size_class) {
+    127c:	b40012a0 	cbz	x0, 14d0 <zs_create_pool+0x2b0>
+	pool->name = kstrdup(name, GFP_KERNEL);
+    1280:	52801801 	mov	w1, #0xc0                  	// #192
+    1284:	aa1503e0 	mov	x0, x21
+    1288:	72a04801 	movk	w1, #0x240, lsl #16
+    128c:	94000000 	bl	0 <kstrdup>
+    1290:	f9000380 	str	x0, [x28]
+	if (!pool->name)
+    1294:	b4000dc0 	cbz	x0, 144c <zs_create_pool+0x22c>
+	pool->handle_cachep = kmem_cache_create("zs_handle", ZS_HANDLE_SIZE,
+    1298:	58001300 	ldr	x0, 14f8 <zs_create_pool+0x2d8>
+    129c:	d2800004 	mov	x4, #0x0                   	// #0
+    12a0:	d2800003 	mov	x3, #0x0                   	// #0
+    12a4:	d2800002 	mov	x2, #0x0                   	// #0
+    12a8:	d2800101 	mov	x1, #0x8                   	// #8
+    12ac:	94000000 	bl	0 <kmem_cache_create>
+    12b0:	f9000b80 	str	x0, [x28, #16]
+	if (!pool->handle_cachep)
+    12b4:	b4000cc0 	cbz	x0, 144c <zs_create_pool+0x22c>
+	pool->zspage_cachep = kmem_cache_create("zspage", sizeof(struct zspage),
+    12b8:	58001240 	ldr	x0, 1500 <zs_create_pool+0x2e0>
+    12bc:	d2800004 	mov	x4, #0x0                   	// #0
+    12c0:	a902dfb6 	stp	x22, x23, [x29, #40]
+    12c4:	d2800003 	mov	x3, #0x0                   	// #0
+    12c8:	a903e7b8 	stp	x24, x25, [x29, #56]
+    12cc:	d2800002 	mov	x2, #0x0                   	// #0
+    12d0:	a904efba 	stp	x26, x27, [x29, #72]
+    12d4:	d2800501 	mov	x1, #0x28                  	// #40
+    12d8:	94000000 	bl	0 <kmem_cache_create>
+    12dc:	f9000f80 	str	x0, [x28, #24]
+	if (!pool->zspage_cachep) {
+    12e0:	b4000e00 	cbz	x0, 14a0 <zs_create_pool+0x280>
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+    12e4:	b9400299 	ldr	w25, [x20]
+    12e8:	71000739 	subs	w25, w25, #0x1
+    12ec:	54000784 	b.mi	13dc <zs_create_pool+0x1bc>  // b.first
+    12f0:	93407f26 	sxtw	x6, w25
+	struct size_class *prev_class = NULL;
+    12f4:	d2800000 	mov	x0, #0x0                   	// #0
+    12f8:	910008da 	add	x26, x6, #0x2
+    12fc:	d37df0d5 	lsl	x21, x6, #3
+    1300:	531c6f5a 	lsl	w26, w26, #4
+    1304:	52820014 	mov	w20, #0x1000                	// #4096
+		usedpc = (zspage_size - waste) * 100 / zspage_size;
+    1308:	52800c9b 	mov	w27, #0x64                  	// #100
+    130c:	7140075f 	cmp	w26, #0x1, lsl #12
+	int max_usedpc_order = 1;
+    1310:	52800025 	mov	w5, #0x1                   	// #1
+    1314:	1a949356 	csel	w22, w26, w20, ls  // ls = plast
+	for (i = 1; i <= ZS_MAX_PAGES_PER_ZSPAGE; i++) {
+    1318:	2a0503e2 	mov	w2, w5
+	int i, max_usedpc = 0;
+    131c:	52800003 	mov	w3, #0x0                   	// #0
+    1320:	53144c44 	lsl	w4, w2, #12
+		waste = zspage_size % class_size;
+    1324:	1ad60c81 	sdiv	w1, w4, w22
+		usedpc = (zspage_size - waste) * 100 / zspage_size;
+    1328:	1b167c21 	mul	w1, w1, w22
+    132c:	1b1b7c21 	mul	w1, w1, w27
+    1330:	1ac40c21 	sdiv	w1, w1, w4
+		if (usedpc > max_usedpc) {
+    1334:	6b03003f 	cmp	w1, w3
+    1338:	1a82d0b7 	csel	w23, w5, w2, le
+	for (i = 1; i <= ZS_MAX_PAGES_PER_ZSPAGE; i++) {
+    133c:	11000442 	add	w2, w2, #0x1
+		if (usedpc > max_usedpc) {
+    1340:	1a81d063 	csel	w3, w3, w1, le
+    1344:	2a1703e5 	mov	w5, w23
+	for (i = 1; i <= ZS_MAX_PAGES_PER_ZSPAGE; i++) {
+    1348:	7100145f 	cmp	w2, #0x5
+    134c:	54fffea1 	b.ne	1320 <zs_create_pool+0x100>  // b.any
+		objs_per_zspage = pages_per_zspage * PAGE_SIZE / size;
+    1350:	93747ef8 	sbfiz	x24, x23, #12, #32
+    1354:	2a1603e1 	mov	w1, w22
+    1358:	9ac10b18 	udiv	x24, x24, x1
+		if (prev_class) {
+    135c:	b40000a0 	cbz	x0, 1370 <zs_create_pool+0x150>
+	if (prev->pages_per_zspage == pages_per_zspage &&
+    1360:	29498402 	ldp	w2, w1, [x0, #76]
+    1364:	6b18005f 	cmp	w2, w24
+    1368:	7a570020 	ccmp	w1, w23, #0x0, eq  // eq = none
+    136c:	54000620 	b.eq	1430 <zs_create_pool+0x210>  // b.none
+	void *ret = kmem_cache_alloc(s, flags);
+    1370:	f9402260 	ldr	x0, [x19, #64]
+    1374:	52901801 	mov	w1, #0x80c0                	// #32960
+    1378:	72a04801 	movk	w1, #0x240, lsl #16
+    137c:	94000000 	bl	0 <kmem_cache_alloc>
+		if (!class)
+    1380:	b4000600 	cbz	x0, 1440 <zs_create_pool+0x220>
+		pool->size_class[i] = class;
+    1384:	f9400783 	ldr	x3, [x28, #8]
+			INIT_LIST_HEAD(&class->fullness_list[fullness]);
+    1388:	91002002 	add	x2, x0, #0x8
+		spin_lock_init(&class->lock);
+    138c:	b900001f 	str	wzr, [x0]
+			INIT_LIST_HEAD(&class->fullness_list[fullness]);
+    1390:	91006001 	add	x1, x0, #0x18
+		class->objs_per_zspage = objs_per_zspage;
+    1394:	29096016 	stp	w22, w24, [x0, #72]
+			INIT_LIST_HEAD(&class->fullness_list[fullness]);
+    1398:	9100a004 	add	x4, x0, #0x28
+		class->index = i;
+    139c:	290a6417 	stp	w23, w25, [x0, #80]
+		pool->size_class[i] = class;
+    13a0:	f8356860 	str	x0, [x3, x21]
+			INIT_LIST_HEAD(&class->fullness_list[fullness]);
+    13a4:	9100e003 	add	x3, x0, #0x38
+    13a8:	f9000402 	str	x2, [x0, #8]
+    13ac:	f9000c01 	str	x1, [x0, #24]
+    13b0:	f9001404 	str	x4, [x0, #40]
+    13b4:	f9000802 	str	x2, [x0, #16]
+    13b8:	f9001001 	str	x1, [x0, #32]
+    13bc:	f9001804 	str	x4, [x0, #48]
+    13c0:	f9001c03 	str	x3, [x0, #56]
+    13c4:	f9002003 	str	x3, [x0, #64]
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+    13c8:	51000739 	sub	w25, w25, #0x1
+    13cc:	5100435a 	sub	w26, w26, #0x10
+    13d0:	d10022b5 	sub	x21, x21, #0x8
+    13d4:	3100073f 	cmn	w25, #0x1
+    13d8:	54fff9a1 	b.ne	130c <zs_create_pool+0xec>  // b.any
+	pool->shrinker.scan_objects = zs_shrinker_scan;
+    13dc:	58000962 	ldr	x2, 1508 <zs_create_pool+0x2e8>
+	pool->shrinker.seeks = DEFAULT_SEEKS;
+    13e0:	52800040 	mov	w0, #0x2                   	// #2
+	pool->shrinker.count_objects = zs_shrinker_count;
+    13e4:	58000961 	ldr	x1, 1510 <zs_create_pool+0x2f0>
+	pool->shrinker.seeks = DEFAULT_SEEKS;
+    13e8:	b9004380 	str	w0, [x28, #64]
+	return register_shrinker(&pool->shrinker);
+    13ec:	9100c380 	add	x0, x28, #0x30
+	pool->shrinker.scan_objects = zs_shrinker_scan;
+    13f0:	a9030b81 	stp	x1, x2, [x28, #48]
+	pool->shrinker.batch = 0;
+    13f4:	f900279f 	str	xzr, [x28, #72]
+	return register_shrinker(&pool->shrinker);
+    13f8:	94000000 	bl	0 <register_shrinker>
+	if (zs_register_shrinker(pool) == 0)
+    13fc:	350003e0 	cbnz	w0, 1478 <zs_create_pool+0x258>
+		pool->shrinker_enabled = true;
+    1400:	52800020 	mov	w0, #0x1                   	// #1
+    1404:	3901c380 	strb	w0, [x28, #112]
+    1408:	a942dfb6 	ldp	x22, x23, [x29, #40]
+    140c:	a943e7b8 	ldp	x24, x25, [x29, #56]
+    1410:	a944efba 	ldp	x26, x27, [x29, #72]
+    1414:	f9400fb4 	ldr	x20, [x29, #24]
+}
+    1418:	aa1c03e0 	mov	x0, x28
+    141c:	f9400bf3 	ldr	x19, [sp, #16]
+    1420:	f94013f5 	ldr	x21, [sp, #32]
+    1424:	f9402ffc 	ldr	x28, [sp, #88]
+    1428:	a8c67bfd 	ldp	x29, x30, [sp], #96
+    142c:	d65f03c0 	ret
+				pool->size_class[i] = prev_class;
+    1430:	f9400781 	ldr	x1, [x28, #8]
+    1434:	f8356820 	str	x0, [x1, x21]
+				continue;
+    1438:	17ffffe4 	b	13c8 <zs_create_pool+0x1a8>
+    143c:	d503201f 	nop
+    1440:	a942dfb6 	ldp	x22, x23, [x29, #40]
+    1444:	a943e7b8 	ldp	x24, x25, [x29, #56]
+    1448:	a944efba 	ldp	x26, x27, [x29, #72]
+	zs_destroy_pool(pool);
+    144c:	aa1c03e0 	mov	x0, x28
+    1450:	94000000 	bl	340 <zs_destroy_pool>
+    1454:	f9400fb4 	ldr	x20, [x29, #24]
+	return NULL;
+    1458:	d280001c 	mov	x28, #0x0                   	// #0
+}
+    145c:	aa1c03e0 	mov	x0, x28
+    1460:	f9400bf3 	ldr	x19, [sp, #16]
+    1464:	f94013f5 	ldr	x21, [sp, #32]
+    1468:	f9402ffc 	ldr	x28, [sp, #88]
+    146c:	a8c67bfd 	ldp	x29, x30, [sp], #96
+    1470:	d65f03c0 	ret
+    1474:	d503201f 	nop
+    1478:	aa1c03e0 	mov	x0, x28
+    147c:	f9400fb4 	ldr	x20, [x29, #24]
+    1480:	a942dfb6 	ldp	x22, x23, [x29, #40]
+    1484:	a943e7b8 	ldp	x24, x25, [x29, #56]
+    1488:	a944efba 	ldp	x26, x27, [x29, #72]
+    148c:	f9400bf3 	ldr	x19, [sp, #16]
+    1490:	f94013f5 	ldr	x21, [sp, #32]
+    1494:	f9402ffc 	ldr	x28, [sp, #88]
+    1498:	a8c67bfd 	ldp	x29, x30, [sp], #96
+    149c:	d65f03c0 	ret
+		kmem_cache_destroy(pool->handle_cachep);
+    14a0:	f9400b80 	ldr	x0, [x28, #16]
+    14a4:	94000000 	bl	0 <kmem_cache_destroy>
+		pool->handle_cachep = NULL;
+    14a8:	f9000b9f 	str	xzr, [x28, #16]
+	zs_destroy_pool(pool);
+    14ac:	aa1c03e0 	mov	x0, x28
+	return NULL;
+    14b0:	d280001c 	mov	x28, #0x0                   	// #0
+    14b4:	a942dfb6 	ldp	x22, x23, [x29, #40]
+    14b8:	a943e7b8 	ldp	x24, x25, [x29, #56]
+    14bc:	a944efba 	ldp	x26, x27, [x29, #72]
+	zs_destroy_pool(pool);
+    14c0:	94000000 	bl	340 <zs_destroy_pool>
+    14c4:	f9400fb4 	ldr	x20, [x29, #24]
+    14c8:	17ffffe5 	b	145c <zs_create_pool+0x23c>
+	pool->size_class = kcalloc(zs_size_classes, sizeof(struct size_class *),
+    14cc:	f900079f 	str	xzr, [x28, #8]
+		kfree(pool);
+    14d0:	aa1c03e0 	mov	x0, x28
+		return NULL;
+    14d4:	d280001c 	mov	x28, #0x0                   	// #0
+		kfree(pool);
+    14d8:	94000000 	bl	0 <kfree>
+		return NULL;
+    14dc:	f9400fb4 	ldr	x20, [x29, #24]
+    14e0:	17ffffce 	b	1418 <zs_create_pool+0x1f8>
+    14e4:	d503201f 	nop
+	...
+
+0000000000001518 <lock_zspage>:
+{
+    1518:	a9be7bfd 	stp	x29, x30, [sp, #-32]!
+    151c:	910003fd 	mov	x29, sp
+    1520:	f9000bf3 	str	x19, [sp, #16]
+	struct page *first_page = zspage->first_page;
+    1524:	f9400813 	ldr	x19, [x0, #16]
+    1528:	14000006 	b	1540 <lock_zspage+0x28>
+    152c:	d503201f 	nop
+    1530:	f9400260 	ldr	x0, [x19]
+	if (unlikely(PageHugeObject(page)))
+    1534:	374001c0 	tbnz	w0, #8, 156c <lock_zspage+0x54>
+	return page->freelist;
+    1538:	f9400a73 	ldr	x19, [x19, #16]
+	} while ((page = get_next_page(page)) != NULL);
+    153c:	b4000193 	cbz	x19, 156c <lock_zspage+0x54>
+	__READ_ONCE_SIZE;
+    1540:	f9401262 	ldr	x2, [x19, #32]
+extern void unlock_page(struct page *page);
+
+static inline int trylock_page(struct page *page)
+{
+	page = compound_head(page);
+	return (likely(!test_and_set_bit_lock(PG_locked, &page->flags)));
+    1544:	52800000 	mov	w0, #0x0                   	// #0
+		return (struct page *) (head - 1);
+    1548:	d1000441 	sub	x1, x2, #0x1
+    154c:	f240005f 	tst	x2, #0x1
+    1550:	9a931021 	csel	x1, x1, x19, ne  // ne = any
+    1554:	94000000 	bl	0 <test_and_set_bit>
+ * lock_page may only be called if we have the page's inode pinned.
+ */
+static inline void lock_page(struct page *page)
+{
+	might_sleep();
+	if (!trylock_page(page))
+    1558:	34fffec0 	cbz	w0, 1530 <lock_zspage+0x18>
+		__lock_page(page);
+    155c:	aa1303e0 	mov	x0, x19
+    1560:	94000000 	bl	0 <__lock_page>
+    1564:	f9400260 	ldr	x0, [x19]
+	if (unlikely(PageHugeObject(page)))
+    1568:	3647fe80 	tbz	w0, #8, 1538 <lock_zspage+0x20>
+}
+    156c:	f9400bf3 	ldr	x19, [sp, #16]
+    1570:	a8c27bfd 	ldp	x29, x30, [sp], #32
+    1574:	d65f03c0 	ret
+
+0000000000001578 <trylock_zspage>:
+{
+    1578:	a9be7bfd 	stp	x29, x30, [sp, #-32]!
+    157c:	910003fd 	mov	x29, sp
+    1580:	f9000bf3 	str	x19, [sp, #16]
+	struct page *first_page = zspage->first_page;
+    1584:	f9400813 	ldr	x19, [x0, #16]
+	for (cursor = get_first_page(zspage); cursor != NULL; cursor =
+    1588:	b40001f3 	cbz	x19, 15c4 <trylock_zspage+0x4c>
+    158c:	f9000fb4 	str	x20, [x29, #24]
+    1590:	aa0003f4 	mov	x20, x0
+    1594:	f9401262 	ldr	x2, [x19, #32]
+	return (likely(!test_and_set_bit_lock(PG_locked, &page->flags)));
+    1598:	52800000 	mov	w0, #0x0                   	// #0
+    159c:	d1000441 	sub	x1, x2, #0x1
+    15a0:	f240005f 	tst	x2, #0x1
+    15a4:	9a931021 	csel	x1, x1, x19, ne  // ne = any
+    15a8:	94000000 	bl	0 <test_and_set_bit>
+		if (!trylock_page(cursor)) {
+    15ac:	35000200 	cbnz	w0, 15ec <trylock_zspage+0x74>
+    15b0:	f9400260 	ldr	x0, [x19]
+	if (unlikely(PageHugeObject(page)))
+    15b4:	37400060 	tbnz	w0, #8, 15c0 <trylock_zspage+0x48>
+	return page->freelist;
+    15b8:	f9400a73 	ldr	x19, [x19, #16]
+	for (cursor = get_first_page(zspage); cursor != NULL; cursor =
+    15bc:	b5fffed3 	cbnz	x19, 1594 <trylock_zspage+0x1c>
+    15c0:	f9400fb4 	ldr	x20, [x29, #24]
+	return 1;
+    15c4:	52800020 	mov	w0, #0x1                   	// #1
+}
+    15c8:	f9400bf3 	ldr	x19, [sp, #16]
+    15cc:	a8c27bfd 	ldp	x29, x30, [sp], #32
+    15d0:	d65f03c0 	ret
+    15d4:	d503201f 	nop
+		return NULL;
+    15d8:	d2800014 	mov	x20, #0x0                   	// #0
+		unlock_page(cursor);
+    15dc:	aa1403e0 	mov	x0, x20
+    15e0:	94000000 	bl	0 <unlock_page>
+    15e4:	f9400280 	ldr	x0, [x20]
+	if (unlikely(PageHugeObject(page)))
+    15e8:	3747ff80 	tbnz	w0, #8, 15d8 <trylock_zspage+0x60>
+	struct page *first_page = zspage->first_page;
+    15ec:	f9400a94 	ldr	x20, [x20, #16]
+	for (cursor = get_first_page(zspage); cursor != fail; cursor =
+    15f0:	eb14027f 	cmp	x19, x20
+    15f4:	54ffff41 	b.ne	15dc <trylock_zspage+0x64>  // b.any
+	return 0;
+    15f8:	52800000 	mov	w0, #0x0                   	// #0
+    15fc:	f9400fb4 	ldr	x20, [x29, #24]
+}
+    1600:	f9400bf3 	ldr	x19, [sp, #16]
+    1604:	a8c27bfd 	ldp	x29, x30, [sp], #32
+    1608:	d65f03c0 	ret
+    160c:	d503201f 	nop
+
+0000000000001610 <zs_free>:
+	if (unlikely(!handle))
+    1610:	b4000941 	cbz	x1, 1738 <zs_free+0x128>
+{
+    1614:	a9bc7bfd 	stp	x29, x30, [sp, #-64]!
+    1618:	910003fd 	mov	x29, sp
+    161c:	a9025bf5 	stp	x21, x22, [sp, #32]
+    1620:	aa0003f6 	mov	x22, x0
+    1624:	f9000bf3 	str	x19, [sp, #16]
+	pin_tag(handle);
+    1628:	aa0103e0 	mov	x0, x1
+    162c:	aa0103f3 	mov	x19, x1
+{
+    1630:	f9001bf7 	str	x23, [sp, #48]
+	pin_tag(handle);
+    1634:	97fffb05 	bl	248 <pin_tag>
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1638:	58000881 	ldr	x1, 1748 <zs_free+0x138>
+	zspage = get_zspage(f_page);
+    163c:	d2dff7e0 	mov	x0, #0xffbf00000000        	// #281195803836416
+	return *(unsigned long *)handle;
+    1640:	f9400277 	ldr	x23, [x19]
+	zspage = get_zspage(f_page);
+    1644:	f2ffffe0 	movk	x0, #0xffff, lsl #48
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1648:	f9400021 	ldr	x1, [x1]
+    164c:	d35cfee2 	lsr	x2, x23, #28
+    1650:	cb813041 	sub	x1, x2, x1, asr #12
+	zspage = get_zspage(f_page);
+    1654:	8b011801 	add	x1, x0, x1, lsl #6
+	struct zspage *zspage = (struct zspage *)page->private;
+    1658:	f9401835 	ldr	x21, [x1, #48]
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+    165c:	b94002a0 	ldr	w0, [x21]
+    1660:	f9000fb4 	str	x20, [x29, #24]
+    1664:	12121c00 	and	w0, w0, #0x3fc000
+    1668:	7145801f 	cmp	w0, #0x160, lsl #12
+    166c:	540006a1 	b.ne	1740 <zs_free+0x130>  // b.any
+	*class_idx = zspage->class;
+    1670:	794002a0 	ldrh	w0, [x21]
+	class = pool->size_class[class_idx];
+    1674:	f94006c1 	ldr	x1, [x22, #8]
+    1678:	d3422800 	ubfx	x0, x0, #2, #9
+    167c:	f8607834 	ldr	x20, [x1, x0, lsl #3]
+    1680:	aa1403e0 	mov	x0, x20
+    1684:	94000000 	bl	0 <_raw_spin_lock>
+	obj_free(class, obj);
+    1688:	aa1703e2 	mov	x2, x23
+    168c:	91020281 	add	x1, x20, #0x80
+    1690:	b9404a80 	ldr	w0, [x20, #72]
+    1694:	97fffeaf 	bl	1150 <obj_free.isra.23>
+	fullness = fix_fullness_group(class, zspage);
+    1698:	aa1503e1 	mov	x1, x21
+    169c:	aa1403e0 	mov	x0, x20
+    16a0:	97fffb76 	bl	478 <fix_fullness_group>
+	if (fullness != ZS_EMPTY) {
+    16a4:	350000e0 	cbnz	w0, 16c0 <zs_free+0xb0>
+	return zspage->isolated;
+    16a8:	394006a0 	ldrb	w0, [x21, #1]
+	if (likely(!isolated))
+    16ac:	f27d081f 	tst	x0, #0x38
+    16b0:	54000081 	b.ne	16c0 <zs_free+0xb0>  // b.any
+	if (!trylock_zspage(zspage)) {
+    16b4:	aa1503e0 	mov	x0, x21
+    16b8:	94000000 	bl	1578 <trylock_zspage>
+    16bc:	35000220 	cbnz	w0, 1700 <zs_free+0xf0>
+    16c0:	79400280 	ldrh	w0, [x20]
+    16c4:	11000400 	add	w0, w0, #0x1
+    16c8:	489ffe80 	stlrh	w0, [x20]
+    16cc:	d5033bbf 	dmb	ish
+    16d0:	52800000 	mov	w0, #0x0                   	// #0
+    16d4:	aa1303e1 	mov	x1, x19
+    16d8:	94000000 	bl	0 <clear_bit>
+	kmem_cache_free(pool->handle_cachep, (void *)handle);
+    16dc:	f9400ac0 	ldr	x0, [x22, #16]
+    16e0:	aa1303e1 	mov	x1, x19
+    16e4:	94000000 	bl	0 <kmem_cache_free>
+    16e8:	f9400fb4 	ldr	x20, [x29, #24]
+}
+    16ec:	a9425bf5 	ldp	x21, x22, [sp, #32]
+    16f0:	f9400bf3 	ldr	x19, [sp, #16]
+    16f4:	f9401bf7 	ldr	x23, [sp, #48]
+    16f8:	a8c47bfd 	ldp	x29, x30, [sp], #64
+    16fc:	d65f03c0 	ret
+	__list_del(entry->prev, entry->next);
+    1700:	a94192a5 	ldp	x5, x4, [x21, #24]
+	next->prev = prev;
+    1704:	f90004a4 	str	x4, [x5, #8]
+	list_del_init(&zspage->list);
+    1708:	910062a3 	add	x3, x21, #0x18
+	__free_zspage(pool, class, zspage);
+    170c:	aa1503e2 	mov	x2, x21
+    1710:	aa1403e1 	mov	x1, x20
+    1714:	aa1603e0 	mov	x0, x22
+	case 8: *(volatile __u64 *)p = *(__u64 *)res; break;
+    1718:	f9000085 	str	x5, [x4]
+    171c:	f9000ea3 	str	x3, [x21, #24]
+	list->prev = list;
+    1720:	f90012a3 	str	x3, [x21, #32]
+	class->stats.objs[type] -= cnt;
+    1724:	f9402e83 	ldr	x3, [x20, #88]
+    1728:	d1000463 	sub	x3, x3, #0x1
+    172c:	f9002e83 	str	x3, [x20, #88]
+	__free_zspage(pool, class, zspage);
+    1730:	97fffb8e 	bl	568 <__free_zspage>
+    1734:	17ffffe3 	b	16c0 <zs_free+0xb0>
+    1738:	d65f03c0 	ret
+    173c:	d503201f 	nop
+    1740:	97fffb4a 	bl	468 <get_zspage.isra.12.part.13>
+    1744:	d503201f 	nop
+	...
+
+0000000000001750 <zs_compact>:
+{
+    1750:	a9b37bfd 	stp	x29, x30, [sp, #-208]!
+    1754:	910003fd 	mov	x29, sp
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+    1758:	58003301 	ldr	x1, 1db8 <zs_compact+0x668>
+{
+    175c:	f90037a0 	str	x0, [x29, #104]
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+    1760:	b9400020 	ldr	w0, [x1]
+    1764:	71000400 	subs	w0, w0, #0x1
+    1768:	b90083a0 	str	w0, [x29, #128]
+    176c:	540002a4 	b.mi	17c0 <zs_compact+0x70>  // b.first
+    1770:	937d7c00 	sbfiz	x0, x0, #3, #32
+    1774:	f9002fbc 	str	x28, [x29, #88]
+    1778:	f9003ba0 	str	x0, [x29, #112]
+		class = pool->size_class[i];
+    177c:	a94687a0 	ldp	x0, x1, [x29, #104]
+    1780:	f9400400 	ldr	x0, [x0, #8]
+    1784:	f861681c 	ldr	x28, [x0, x1]
+		if (!class)
+    1788:	b40000bc 	cbz	x28, 179c <zs_compact+0x4c>
+		if (class->index != i)
+    178c:	b9405780 	ldr	w0, [x28, #84]
+    1790:	b94083a1 	ldr	w1, [x29, #128]
+    1794:	6b01001f 	cmp	w0, w1
+    1798:	540001c0 	b.eq	17d0 <zs_compact+0x80>  // b.none
+	for (i = zs_size_classes - 1; i >= 0; i--) {
+    179c:	b94083a0 	ldr	w0, [x29, #128]
+    17a0:	f9403ba1 	ldr	x1, [x29, #112]
+    17a4:	51000400 	sub	w0, w0, #0x1
+    17a8:	b90083a0 	str	w0, [x29, #128]
+    17ac:	d1002021 	sub	x1, x1, #0x8
+    17b0:	f9003ba1 	str	x1, [x29, #112]
+    17b4:	3100041f 	cmn	w0, #0x1
+    17b8:	54fffe21 	b.ne	177c <zs_compact+0x2c>  // b.any
+    17bc:	f9402fbc 	ldr	x28, [x29, #88]
+}
+    17c0:	f94037a0 	ldr	x0, [x29, #104]
+    17c4:	f9401400 	ldr	x0, [x0, #40]
+    17c8:	a8cd7bfd 	ldp	x29, x30, [sp], #208
+    17cc:	d65f03c0 	ret
+    17d0:	a90153b3 	stp	x19, x20, [x29, #16]
+    17d4:	aa1c03e0 	mov	x0, x28
+    17d8:	a9025bb5 	stp	x21, x22, [x29, #32]
+    17dc:	a90363b7 	stp	x23, x24, [x29, #48]
+    17e0:	a9046bb9 	stp	x25, x26, [x29, #64]
+    17e4:	f9002bbb 	str	x27, [x29, #80]
+    17e8:	94000000 	bl	0 <_raw_spin_lock>
+	while ((src_zspage = isolate_zspage(class, true))) {
+    17ec:	52800021 	mov	w1, #0x1                   	// #1
+    17f0:	aa1c03e0 	mov	x0, x28
+    17f4:	97fffa23 	bl	80 <isolate_zspage>
+    17f8:	f90033a0 	str	x0, [x29, #96]
+    17fc:	b4002520 	cbz	x0, 1ca0 <zs_compact+0x550>
+	return class->stats.objs[type];
+    1800:	a9478780 	ldp	x0, x1, [x28, #120]
+	if (obj_allocated <= obj_used)
+    1804:	eb01001f 	cmp	x0, x1
+    1808:	54002469 	b.ls	1c94 <zs_compact+0x544>  // b.plast
+	obj_wasted = obj_allocated - obj_used;
+    180c:	cb010000 	sub	x0, x0, x1
+	return obj_wasted * class->pages_per_zspage;
+    1810:	69498782 	ldpsw	x2, x1, [x28, #76]
+	obj_wasted /= class->objs_per_zspage;
+    1814:	9ac20800 	udiv	x0, x0, x2
+	return obj_wasted * class->pages_per_zspage;
+    1818:	9b017c00 	mul	x0, x0, x1
+		if (!zs_can_compact(class))
+    181c:	b40023c0 	cbz	x0, 1c94 <zs_compact+0x544>
+	struct page *first_page = zspage->first_page;
+    1820:	f94033a0 	ldr	x0, [x29, #96]
+		while ((dst_zspage = isolate_zspage(class, false))) {
+    1824:	52800001 	mov	w1, #0x0                   	// #0
+		cc.obj_idx = 0;
+    1828:	52800018 	mov	w24, #0x0                   	// #0
+	struct page *first_page = zspage->first_page;
+    182c:	f9400817 	ldr	x23, [x0, #16]
+		while ((dst_zspage = isolate_zspage(class, false))) {
+    1830:	aa1c03e0 	mov	x0, x28
+    1834:	97fffa13 	bl	80 <isolate_zspage>
+    1838:	f90057a0 	str	x0, [x29, #168]
+    183c:	b40022c0 	cbz	x0, 1c94 <zs_compact+0x544>
+	struct page *first_page = zspage->first_page;
+    1840:	f94057a1 	ldr	x1, [x29, #168]
+    1844:	92409ae0 	and	x0, x23, #0x7fffffffff
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1848:	aa1c03fa 	mov	x26, x28
+    184c:	925ae400 	and	x0, x0, #0xffffffc0ffffffff
+    1850:	f9005ba0 	str	x0, [x29, #176]
+	struct page *first_page = zspage->first_page;
+    1854:	f9400821 	ldr	x1, [x1, #16]
+    1858:	f9003fa1 	str	x1, [x29, #120]
+    185c:	d5384100 	mrs	x0, sp_el0
+	current->pagefault_disabled++;
+    1860:	f9400801 	ldr	x1, [x0, #16]
+    1864:	b946e020 	ldr	w0, [x1, #1760]
+    1868:	11000400 	add	w0, w0, #0x1
+    186c:	b906e020 	str	w0, [x1, #1760]
+	offset += class->size * index;
+    1870:	b9401af3 	ldr	w19, [x23, #24]
+    1874:	b9404b41 	ldr	w1, [x26, #72]
+    1878:	f9405ba0 	ldr	x0, [x29, #176]
+    187c:	1b014f13 	madd	w19, w24, w1, w19
+    1880:	d37ae415 	lsl	x21, x0, #6
+    1884:	b25a66b5 	orr	x21, x21, #0xffffffc000000000
+	while (offset < PAGE_SIZE) {
+    1888:	713ffe7f 	cmp	w19, #0xfff
+    188c:	54000128 	b.hi	18b0 <zs_compact+0x160>  // b.pmore
+    1890:	f94002e0 	ldr	x0, [x23]
+	if (unlikely(PageHugeObject(page))) {
+    1894:	37401e20 	tbnz	w0, #8, 1c58 <zs_compact+0x508>
+		return *(unsigned long *)obj;
+    1898:	f873caa0 	ldr	x0, [x21, w19, sxtw]
+		if (head & OBJ_ALLOCATED_TAG) {
+    189c:	37000320 	tbnz	w0, #0, 1900 <zs_compact+0x1b0>
+		offset += class->size;
+    18a0:	0b010273 	add	w19, w19, w1
+		index++;
+    18a4:	11000718 	add	w24, w24, #0x1
+	while (offset < PAGE_SIZE) {
+    18a8:	713ffe7f 	cmp	w19, #0xfff
+    18ac:	54ffff29 	b.ls	1890 <zs_compact+0x140>  // b.plast
+    18b0:	f90063bf 	str	xzr, [x29, #192]
+    18b4:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    18b8:	f9400822 	ldr	x2, [x1, #16]
+    18bc:	b946e040 	ldr	w0, [x2, #1760]
+    18c0:	51000400 	sub	w0, w0, #0x1
+    18c4:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    18c8:	f9400820 	ldr	x0, [x1, #16]
+    18cc:	b946e000 	ldr	w0, [x0, #1760]
+    18d0:	37f80340 	tbnz	w0, #31, 1938 <zs_compact+0x1e8>
+		if (!handle) {
+    18d4:	f94063a0 	ldr	x0, [x29, #192]
+    18d8:	b5000360 	cbnz	x0, 1944 <zs_compact+0x1f4>
+    18dc:	f94002e0 	ldr	x0, [x23]
+	if (unlikely(PageHugeObject(page)))
+    18e0:	37402200 	tbnz	w0, #8, 1d20 <zs_compact+0x5d0>
+	return page->freelist;
+    18e4:	f9400af7 	ldr	x23, [x23, #16]
+			if (!s_page)
+    18e8:	b40021d7 	cbz	x23, 1d20 <zs_compact+0x5d0>
+    18ec:	92409ae0 	and	x0, x23, #0x7fffffffff
+			obj_idx = 0;
+    18f0:	52800018 	mov	w24, #0x0                   	// #0
+    18f4:	925ae400 	and	x0, x0, #0xffffffc0ffffffff
+    18f8:	f9005ba0 	str	x0, [x29, #176]
+    18fc:	17ffffd8 	b	185c <zs_compact+0x10c>
+			handle = head & ~OBJ_ALLOCATED_TAG;
+    1900:	927ff814 	and	x20, x0, #0xfffffffffffffffe
+	if (unlikely(test_and_set_bit_lock(bitnum, addr))) {
+    1904:	52800000 	mov	w0, #0x0                   	// #0
+    1908:	aa1403e1 	mov	x1, x20
+    190c:	94000000 	bl	0 <test_and_set_bit>
+    1910:	35001f80 	cbnz	w0, 1d00 <zs_compact+0x5b0>
+    1914:	f90063b4 	str	x20, [x29, #192]
+    1918:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    191c:	f9400822 	ldr	x2, [x1, #16]
+    1920:	b946e040 	ldr	w0, [x2, #1760]
+    1924:	51000400 	sub	w0, w0, #0x1
+    1928:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    192c:	f9400820 	ldr	x0, [x1, #16]
+    1930:	b946e000 	ldr	w0, [x0, #1760]
+    1934:	36fffd00 	tbz	w0, #31, 18d4 <zs_compact+0x184>
+    1938:	d4210000 	brk	#0x800
+		if (!handle) {
+    193c:	f94063a0 	ldr	x0, [x29, #192]
+    1940:	b4fffce0 	cbz	x0, 18dc <zs_compact+0x18c>
+	struct zspage *zspage = (struct zspage *)page->private;
+    1944:	f9403fa0 	ldr	x0, [x29, #120]
+    1948:	f9401802 	ldr	x2, [x0, #48]
+	BUG_ON(zspage->magic != ZSPAGE_MAGIC);
+    194c:	b9400040 	ldr	w0, [x2]
+    1950:	12121c00 	and	w0, w0, #0x3fc000
+    1954:	7145801f 	cmp	w0, #0x160, lsl #12
+    1958:	54001d81 	b.ne	1d08 <zs_compact+0x5b8>  // b.any
+		if (zspage_full(class, get_zspage(d_page))) {
+    195c:	b9400440 	ldr	w0, [x2, #4]
+    1960:	b9404f41 	ldr	w1, [x26, #76]
+    1964:	6b00003f 	cmp	w1, w0
+    1968:	540017c0 	b.eq	1c60 <zs_compact+0x510>  // b.none
+	return *(unsigned long *)handle;
+    196c:	f94063a3 	ldr	x3, [x29, #192]
+    1970:	91020341 	add	x1, x26, #0x80
+		free_obj = obj_malloc(class, get_zspage(d_page), handle);
+    1974:	b9404b40 	ldr	w0, [x26, #72]
+	return *(unsigned long *)handle;
+    1978:	f9400069 	ldr	x9, [x3]
+    197c:	a909a7a1 	stp	x1, x9, [x29, #152]
+		free_obj = obj_malloc(class, get_zspage(d_page), handle);
+    1980:	97fffc80 	bl	b80 <obj_malloc.isra.22>
+	s_size = d_size = class->size;
+    1984:	b9404b59 	ldr	w25, [x26, #72]
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    1988:	580021c1 	ldr	x1, 1dc0 <zs_compact+0x670>
+	*obj_idx = (obj & OBJ_INDEX_MASK);
+    198c:	53016d24 	ubfx	w4, w9, #1, #27
+		free_obj = obj_malloc(class, get_zspage(d_page), handle);
+    1990:	aa0003e3 	mov	x3, x0
+	*obj_idx = (obj & OBJ_INDEX_MASK);
+    1994:	53016c00 	ubfx	w0, w0, #1, #27
+	if (s_off + class->size > PAGE_SIZE)
+    1998:	93407f22 	sxtw	x2, w25
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    199c:	d35cfd36 	lsr	x22, x9, #28
+	s_off = (class->size * s_objidx) & ~PAGE_MASK;
+    19a0:	1b197c84 	mul	w4, w4, w25
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19a4:	d35cfc6b 	lsr	x11, x3, #28
+	d_off = (class->size * d_objidx) & ~PAGE_MASK;
+    19a8:	1b197c00 	mul	w0, w0, w25
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19ac:	f9400027 	ldr	x7, [x1]
+    19b0:	12002c86 	and	w6, w4, #0xfff
+		s_size = PAGE_SIZE - s_off;
+    19b4:	52820001 	mov	w1, #0x1000                	// #4096
+    19b8:	12002c05 	and	w5, w0, #0xfff
+	if (s_off + class->size > PAGE_SIZE)
+    19bc:	8b0200c8 	add	x8, x6, x2
+		s_size = PAGE_SIZE - s_off;
+    19c0:	f140051f 	cmp	x8, #0x1, lsl #12
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19c4:	934cfce7 	asr	x7, x7, #12
+		s_size = PAGE_SIZE - s_off;
+    19c8:	4b060024 	sub	w4, w1, w6
+		d_size = PAGE_SIZE - d_off;
+    19cc:	4b050020 	sub	w0, w1, w5
+	if (d_off + class->size > PAGE_SIZE)
+    19d0:	8b0200a2 	add	x2, x5, x2
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19d4:	d2dff7e1 	mov	x1, #0xffbf00000000        	// #281195803836416
+		s_size = PAGE_SIZE - s_off;
+    19d8:	1a998094 	csel	w20, w4, w25, hi  // hi = pmore
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19dc:	f2ffffe1 	movk	x1, #0xffff, lsl #48
+    19e0:	cb0702d6 	sub	x22, x22, x7
+    19e4:	cb07016b 	sub	x11, x11, x7
+		d_size = PAGE_SIZE - d_off;
+    19e8:	f140045f 	cmp	x2, #0x1, lsl #12
+		free_obj = obj_malloc(class, get_zspage(d_page), handle);
+    19ec:	f9004ba3 	str	x3, [x29, #144]
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19f0:	8b0b183b 	add	x27, x1, x11, lsl #6
+    19f4:	8b161823 	add	x3, x1, x22, lsl #6
+		d_size = PAGE_SIZE - d_off;
+    19f8:	1a998019 	csel	w25, w0, w25, hi  // hi = pmore
+	*page = pfn_to_page(obj >> OBJ_INDEX_BITS);
+    19fc:	f9005fa3 	str	x3, [x29, #184]
+    1a00:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled++;
+    1a04:	f9400822 	ldr	x2, [x1, #16]
+    1a08:	b946e040 	ldr	w0, [x2, #1760]
+    1a0c:	11000400 	add	w0, w0, #0x1
+    1a10:	b906e040 	str	w0, [x2, #1760]
+    1a14:	92dff7e0 	mov	x0, #0xffff0040ffffffff    	// #-281195803836417
+    1a18:	f2e00000 	movk	x0, #0x0, lsl #48
+    1a1c:	8a000075 	and	x21, x3, x0
+    1a20:	d37ae6b5 	lsl	x21, x21, #6
+    1a24:	b25a66a0 	orr	x0, x21, #0xffffffc000000000
+    1a28:	f90067a0 	str	x0, [x29, #200]
+    1a2c:	f9400821 	ldr	x1, [x1, #16]
+    1a30:	b946e020 	ldr	w0, [x1, #1760]
+    1a34:	11000400 	add	w0, w0, #0x1
+    1a38:	b906e020 	str	w0, [x1, #1760]
+    1a3c:	92dff7e0 	mov	x0, #0xffff0040ffffffff    	// #-281195803836417
+	int written = 0;
+    1a40:	5280001c 	mov	w28, #0x0                   	// #0
+    1a44:	f2e00000 	movk	x0, #0x0, lsl #48
+    1a48:	8a000373 	and	x19, x27, x0
+    1a4c:	d37ae673 	lsl	x19, x19, #6
+    1a50:	aa1a03f6 	mov	x22, x26
+    1a54:	b90087b8 	str	w24, [x29, #132]
+    1a58:	b25a6673 	orr	x19, x19, #0xffffffc000000000
+    1a5c:	f90047b7 	str	x23, [x29, #136]
+    1a60:	aa0603fa 	mov	x26, x6
+    1a64:	2a1c03f7 	mov	w23, w28
+    1a68:	aa1b03f8 	mov	x24, x27
+    1a6c:	aa0503fc 	mov	x28, x5
+		size = min(s_size, d_size);
+    1a70:	6b19029f 	cmp	w20, w25
+		memcpy(d_addr + d_off, s_addr + s_off, size);
+    1a74:	f94067a0 	ldr	x0, [x29, #200]
+		size = min(s_size, d_size);
+    1a78:	1a99d29b 	csel	w27, w20, w25, le
+		memcpy(d_addr + d_off, s_addr + s_off, size);
+    1a7c:	93407f75 	sxtw	x21, w27
+    1a80:	8b1a0001 	add	x1, x0, x26
+    1a84:	aa1503e2 	mov	x2, x21
+    1a88:	8b1c0260 	add	x0, x19, x28
+    1a8c:	94000000 	bl	0 <memcpy>
+		written += size;
+    1a90:	0b1b02f7 	add	w23, w23, w27
+		if (written == class->size)
+    1a94:	b9404ac0 	ldr	w0, [x22, #72]
+    1a98:	6b0002ff 	cmp	w23, w0
+    1a9c:	540009e0 	b.eq	1bd8 <zs_compact+0x488>  // b.none
+		s_off += size;
+    1aa0:	8b15035a 	add	x26, x26, x21
+		d_off += size;
+    1aa4:	8b15039c 	add	x28, x28, x21
+		s_size -= size;
+    1aa8:	4b1b0294 	sub	w20, w20, w27
+		if (s_off >= PAGE_SIZE) {
+    1aac:	f13fff5f 	cmp	x26, #0xfff
+    1ab0:	540005a9 	b.ls	1b64 <zs_compact+0x414>  // b.plast
+    1ab4:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    1ab8:	f9400822 	ldr	x2, [x1, #16]
+    1abc:	b946e040 	ldr	w0, [x2, #1760]
+    1ac0:	51000400 	sub	w0, w0, #0x1
+    1ac4:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    1ac8:	f9400820 	ldr	x0, [x1, #16]
+    1acc:	b946e000 	ldr	w0, [x0, #1760]
+    1ad0:	37f81140 	tbnz	w0, #31, 1cf8 <zs_compact+0x5a8>
+    1ad4:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    1ad8:	f9400822 	ldr	x2, [x1, #16]
+    1adc:	b946e040 	ldr	w0, [x2, #1760]
+    1ae0:	51000400 	sub	w0, w0, #0x1
+    1ae4:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    1ae8:	f9400820 	ldr	x0, [x1, #16]
+    1aec:	b946e000 	ldr	w0, [x0, #1760]
+    1af0:	37f81000 	tbnz	w0, #31, 1cf0 <zs_compact+0x5a0>
+    1af4:	f9405fa1 	ldr	x1, [x29, #184]
+    1af8:	f9400020 	ldr	x0, [x1]
+	if (unlikely(PageHugeObject(page)))
+    1afc:	37400e60 	tbnz	w0, #8, 1cc8 <zs_compact+0x578>
+	return page->freelist;
+    1b00:	f9400820 	ldr	x0, [x1, #16]
+    1b04:	92dff7e1 	mov	x1, #0xffff0040ffffffff    	// #-281195803836417
+    1b08:	f2e00001 	movk	x1, #0x0, lsl #48
+    1b0c:	f9005fa0 	str	x0, [x29, #184]
+    1b10:	8a010015 	and	x21, x0, x1
+    1b14:	d37ae6b5 	lsl	x21, x21, #6
+    1b18:	b25a66a0 	orr	x0, x21, #0xffffffc000000000
+    1b1c:	f90067a0 	str	x0, [x29, #200]
+    1b20:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled++;
+    1b24:	f9400822 	ldr	x2, [x1, #16]
+    1b28:	b946e040 	ldr	w0, [x2, #1760]
+    1b2c:	11000400 	add	w0, w0, #0x1
+    1b30:	b906e040 	str	w0, [x2, #1760]
+    1b34:	f9400821 	ldr	x1, [x1, #16]
+    1b38:	b946e020 	ldr	w0, [x1, #1760]
+    1b3c:	11000400 	add	w0, w0, #0x1
+    1b40:	b906e020 	str	w0, [x1, #1760]
+    1b44:	92dff7e0 	mov	x0, #0xffff0040ffffffff    	// #-281195803836417
+			s_size = class->size - written;
+    1b48:	b9404ad4 	ldr	w20, [x22, #72]
+    1b4c:	f2e00000 	movk	x0, #0x0, lsl #48
+    1b50:	8a000313 	and	x19, x24, x0
+    1b54:	d37ae673 	lsl	x19, x19, #6
+    1b58:	4b170294 	sub	w20, w20, w23
+    1b5c:	b25a6673 	orr	x19, x19, #0xffffffc000000000
+			s_off = 0;
+    1b60:	d280001a 	mov	x26, #0x0                   	// #0
+		d_size -= size;
+    1b64:	4b1b0339 	sub	w25, w25, w27
+		if (d_off >= PAGE_SIZE) {
+    1b68:	f13fff9f 	cmp	x28, #0xfff
+    1b6c:	54fff829 	b.ls	1a70 <zs_compact+0x320>  // b.plast
+    1b70:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    1b74:	f9400822 	ldr	x2, [x1, #16]
+    1b78:	b946e040 	ldr	w0, [x2, #1760]
+    1b7c:	51000400 	sub	w0, w0, #0x1
+    1b80:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    1b84:	f9400820 	ldr	x0, [x1, #16]
+    1b88:	b946e000 	ldr	w0, [x0, #1760]
+    1b8c:	37f80ae0 	tbnz	w0, #31, 1ce8 <zs_compact+0x598>
+    1b90:	f9400300 	ldr	x0, [x24]
+	if (unlikely(PageHugeObject(page)))
+    1b94:	37400a20 	tbnz	w0, #8, 1cd8 <zs_compact+0x588>
+	return page->freelist;
+    1b98:	f9400b18 	ldr	x24, [x24, #16]
+    1b9c:	92dff7e0 	mov	x0, #0xffff0040ffffffff    	// #-281195803836417
+    1ba0:	f2e00000 	movk	x0, #0x0, lsl #48
+    1ba4:	8a000313 	and	x19, x24, x0
+    1ba8:	d37ae673 	lsl	x19, x19, #6
+    1bac:	b25a6673 	orr	x19, x19, #0xffffffc000000000
+    1bb0:	d5384100 	mrs	x0, sp_el0
+	current->pagefault_disabled++;
+    1bb4:	f9400801 	ldr	x1, [x0, #16]
+    1bb8:	b946e020 	ldr	w0, [x1, #1760]
+    1bbc:	11000400 	add	w0, w0, #0x1
+    1bc0:	b906e020 	str	w0, [x1, #1760]
+			d_size = class->size - written;
+    1bc4:	b9404ad9 	ldr	w25, [x22, #72]
+			d_off = 0;
+    1bc8:	d280001c 	mov	x28, #0x0                   	// #0
+			d_size = class->size - written;
+    1bcc:	4b170339 	sub	w25, w25, w23
+    1bd0:	17ffffa8 	b	1a70 <zs_compact+0x320>
+    1bd4:	d503201f 	nop
+    1bd8:	aa1603fa 	mov	x26, x22
+    1bdc:	b94087b8 	ldr	w24, [x29, #132]
+    1be0:	f94047b7 	ldr	x23, [x29, #136]
+    1be4:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    1be8:	f9400822 	ldr	x2, [x1, #16]
+    1bec:	b946e040 	ldr	w0, [x2, #1760]
+    1bf0:	51000400 	sub	w0, w0, #0x1
+    1bf4:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    1bf8:	f9400820 	ldr	x0, [x1, #16]
+    1bfc:	b946e000 	ldr	w0, [x0, #1760]
+    1c00:	37f808c0 	tbnz	w0, #31, 1d18 <zs_compact+0x5c8>
+    1c04:	d5384101 	mrs	x1, sp_el0
+	current->pagefault_disabled--;
+    1c08:	f9400822 	ldr	x2, [x1, #16]
+    1c0c:	b946e040 	ldr	w0, [x2, #1760]
+    1c10:	51000400 	sub	w0, w0, #0x1
+    1c14:	b906e040 	str	w0, [x2, #1760]
+	WARN_ON(current->pagefault_disabled < 0);
+    1c18:	f9400820 	ldr	x0, [x1, #16]
+    1c1c:	b946e000 	ldr	w0, [x0, #1760]
+    1c20:	37f80780 	tbnz	w0, #31, 1d10 <zs_compact+0x5c0>
+    1c24:	f94063a1 	ldr	x1, [x29, #192]
+		obj_idx++;
+    1c28:	11000718 	add	w24, w24, #0x1
+		free_obj |= BIT(HANDLE_PIN_BIT);
+    1c2c:	f9404ba0 	ldr	x0, [x29, #144]
+    1c30:	b2400019 	orr	x25, x0, #0x1
+    1c34:	f9000039 	str	x25, [x1]
+	clear_bit_unlock(bitnum, addr);
+    1c38:	d5033bbf 	dmb	ish
+    1c3c:	52800000 	mov	w0, #0x0                   	// #0
+    1c40:	94000000 	bl	0 <clear_bit>
+		obj_free(class, used_obj);
+    1c44:	b9404b40 	ldr	w0, [x26, #72]
+    1c48:	a9498ba1 	ldp	x1, x2, [x29, #152]
+    1c4c:	97fffd41 	bl	1150 <obj_free.isra.23>
+    1c50:	17ffff03 	b	185c <zs_compact+0x10c>
+    1c54:	d503201f 	nop
+		return page->index;
+    1c58:	f9400ae0 	ldr	x0, [x23, #16]
+    1c5c:	17ffff10 	b	189c <zs_compact+0x14c>
+    1c60:	aa1a03fc 	mov	x28, x26
+    1c64:	d5033bbf 	dmb	ish
+    1c68:	f94063a1 	ldr	x1, [x29, #192]
+    1c6c:	52800000 	mov	w0, #0x0                   	// #0
+    1c70:	94000000 	bl	0 <clear_bit>
+			putback_zspage(class, dst_zspage);
+    1c74:	f94057a1 	ldr	x1, [x29, #168]
+    1c78:	aa1a03e0 	mov	x0, x26
+    1c7c:	97fff929 	bl	120 <putback_zspage>
+		while ((dst_zspage = isolate_zspage(class, false))) {
+    1c80:	52800001 	mov	w1, #0x0                   	// #0
+    1c84:	aa1c03e0 	mov	x0, x28
+    1c88:	97fff8fe 	bl	80 <isolate_zspage>
+    1c8c:	f90057a0 	str	x0, [x29, #168]
+    1c90:	b5ffdd80 	cbnz	x0, 1840 <zs_compact+0xf0>
+		putback_zspage(class, src_zspage);
+    1c94:	f94033a1 	ldr	x1, [x29, #96]
+    1c98:	aa1c03e0 	mov	x0, x28
+    1c9c:	97fff921 	bl	120 <putback_zspage>
+    1ca0:	79400380 	ldrh	w0, [x28]
+    1ca4:	11000400 	add	w0, w0, #0x1
+    1ca8:	489fff80 	stlrh	w0, [x28]
+
+static inline void __raw_spin_unlock(raw_spinlock_t *lock)
+{
+	spin_release(&lock->dep_map, 1, _RET_IP_);
+	do_raw_spin_unlock(lock);
+	preempt_enable();
+    1cac:	a94153b3 	ldp	x19, x20, [x29, #16]
+    1cb0:	a9425bb5 	ldp	x21, x22, [x29, #32]
+    1cb4:	a94363b7 	ldp	x23, x24, [x29, #48]
+    1cb8:	a9446bb9 	ldp	x25, x26, [x29, #64]
+    1cbc:	f9402bbb 	ldr	x27, [x29, #80]
+    1cc0:	17fffeb7 	b	179c <zs_compact+0x4c>
+    1cc4:	d503201f 	nop
+	if (unlikely(PageHugeObject(page)))
+    1cc8:	b25a67e0 	mov	x0, #0xffffffc000000000    	// #-274877906944
+		return NULL;
+    1ccc:	f9005fbf 	str	xzr, [x29, #184]
+	if (unlikely(PageHugeObject(page)))
+    1cd0:	f90067a0 	str	x0, [x29, #200]
+    1cd4:	17ffff93 	b	1b20 <zs_compact+0x3d0>
+    1cd8:	b25a67f3 	mov	x19, #0xffffffc000000000    	// #-274877906944
+		return NULL;
+    1cdc:	d2800018 	mov	x24, #0x0                   	// #0
+    1ce0:	17ffffb4 	b	1bb0 <zs_compact+0x460>
+    1ce4:	d503201f 	nop
+    1ce8:	d4210000 	brk	#0x800
+    1cec:	17ffffa9 	b	1b90 <zs_compact+0x440>
+    1cf0:	d4210000 	brk	#0x800
+    1cf4:	17ffff80 	b	1af4 <zs_compact+0x3a4>
+    1cf8:	d4210000 	brk	#0x800
+    1cfc:	17ffff76 	b	1ad4 <zs_compact+0x384>
+		preempt_enable();
+    1d00:	b9404b41 	ldr	w1, [x26, #72]
+    1d04:	17fffee7 	b	18a0 <zs_compact+0x150>
+    1d08:	97fff9d8 	bl	468 <get_zspage.isra.12.part.13>
+    1d0c:	d503201f 	nop
+    1d10:	d4210000 	brk	#0x800
+    1d14:	17ffffc4 	b	1c24 <zs_compact+0x4d4>
+    1d18:	d4210000 	brk	#0x800
+    1d1c:	17ffffba 	b	1c04 <zs_compact+0x4b4>
+		putback_zspage(class, dst_zspage);
+    1d20:	f94057a1 	ldr	x1, [x29, #168]
+    1d24:	aa1a03e0 	mov	x0, x26
+    1d28:	aa1a03fc 	mov	x28, x26
+    1d2c:	97fff8fd 	bl	120 <putback_zspage>
+		if (putback_zspage(class, src_zspage) == ZS_EMPTY) {
+    1d30:	f94033a1 	ldr	x1, [x29, #96]
+    1d34:	aa1a03e0 	mov	x0, x26
+    1d38:	97fff8fa 	bl	120 <putback_zspage>
+    1d3c:	34000100 	cbz	w0, 1d5c <zs_compact+0x60c>
+    1d40:	79400380 	ldrh	w0, [x28]
+    1d44:	11000400 	add	w0, w0, #0x1
+    1d48:	489fff80 	stlrh	w0, [x28]
+		cond_resched();
+    1d4c:	94000000 	bl	0 <_cond_resched>
+    1d50:	aa1c03e0 	mov	x0, x28
+    1d54:	94000000 	bl	0 <_raw_spin_lock>
+    1d58:	17fffea5 	b	17ec <zs_compact+0x9c>
+	if (!trylock_zspage(zspage)) {
+    1d5c:	f94033a0 	ldr	x0, [x29, #96]
+    1d60:	94000000 	bl	1578 <trylock_zspage>
+    1d64:	340001e0 	cbz	w0, 1da0 <zs_compact+0x650>
+	__list_del(entry->prev, entry->next);
+    1d68:	f94033a6 	ldr	x6, [x29, #96]
+	__free_zspage(pool, class, zspage);
+    1d6c:	aa1a03e1 	mov	x1, x26
+    1d70:	f94037a0 	ldr	x0, [x29, #104]
+	list_del_init(&zspage->list);
+    1d74:	910060c3 	add	x3, x6, #0x18
+	__free_zspage(pool, class, zspage);
+    1d78:	aa0603e2 	mov	x2, x6
+    1d7c:	a94190c5 	ldp	x5, x4, [x6, #24]
+	next->prev = prev;
+    1d80:	f90004a4 	str	x4, [x5, #8]
+    1d84:	f9000085 	str	x5, [x4]
+    1d88:	f9000cc3 	str	x3, [x6, #24]
+	list->prev = list;
+    1d8c:	f90010c3 	str	x3, [x6, #32]
+	class->stats.objs[type] -= cnt;
+    1d90:	f9402f43 	ldr	x3, [x26, #88]
+    1d94:	d1000463 	sub	x3, x3, #0x1
+    1d98:	f9002f43 	str	x3, [x26, #88]
+	__free_zspage(pool, class, zspage);
+    1d9c:	97fff9f3 	bl	568 <__free_zspage>
+			pool->stats.pages_compacted += class->pages_per_zspage;
+    1da0:	f94037a2 	ldr	x2, [x29, #104]
+    1da4:	b9805381 	ldrsw	x1, [x28, #80]
+    1da8:	f9401440 	ldr	x0, [x2, #40]
+    1dac:	8b010000 	add	x0, x0, x1
+    1db0:	f9001440 	str	x0, [x2, #40]
+    1db4:	17ffffe3 	b	1d40 <zs_compact+0x5f0>
+	...
+
+0000000000001dc8 <zs_shrinker_scan>:
+{
+    1dc8:	a9be7bfd 	stp	x29, x30, [sp, #-32]!
+    1dcc:	aa0003e1 	mov	x1, x0
+	pages_freed = zs_compact(pool) - pages_freed;
+    1dd0:	d100c000 	sub	x0, x0, #0x30
+{
+    1dd4:	910003fd 	mov	x29, sp
+    1dd8:	f9000bf3 	str	x19, [sp, #16]
+	pages_freed = pool->stats.pages_compacted;
+    1ddc:	f85f8033 	ldur	x19, [x1, #-8]
+	pages_freed = zs_compact(pool) - pages_freed;
+    1de0:	94000000 	bl	1750 <zs_compact>
+	return pages_freed ? pages_freed : SHRINK_STOP;
+    1de4:	eb130000 	subs	x0, x0, x19
+}
+    1de8:	f9400bf3 	ldr	x19, [sp, #16]
+    1dec:	da9f1000 	csinv	x0, x0, xzr, ne  // ne = any
+    1df0:	a8c27bfd 	ldp	x29, x30, [sp], #32
+    1df4:	d65f03c0 	ret
+
+Disassembly of section .text.unlikely:
+
+0000000000000000 <zs_unregister_cpu_notifier>:
+{
+   0:	a9bb7bfd 	stp	x29, x30, [sp, #-80]!
+   4:	910003fd 	mov	x29, sp
+   8:	a90363f7 	stp	x23, x24, [sp, #48]
+   c:	a90153f3 	stp	x19, x20, [sp, #16]
+	for_each_online_cpu(cpu)
+  10:	12800013 	mov	w19, #0xffffffff            	// #-1
+{
+  14:	a9025bf5 	stp	x21, x22, [sp, #32]
+  18:	f90023f9 	str	x25, [sp, #64]
+	cpu_notifier_register_begin();
+  1c:	94000000 	bl	0 <cpu_maps_update_begin>
+static inline unsigned int cpumask_next(int n, const struct cpumask *srcp)
+{
+	/* -1 is a legal arg here. */
+	if (n != -1)
+		cpumask_check(n);
+	return find_next_bit(cpumask_bits(srcp), nr_cpumask_bits, n+1);
+  20:	58000419 	ldr	x25, a0 <zs_unregister_cpu_notifier+0xa0>
+	for_each_online_cpu(cpu)
+  24:	58000438 	ldr	x24, a8 <zs_unregister_cpu_notifier+0xa8>
+		area = &per_cpu(zs_map_area, cpu);
+  28:	58000357 	ldr	x23, 90 <zs_unregister_cpu_notifier+0x90>
+  2c:	58000376 	ldr	x22, 98 <zs_unregister_cpu_notifier+0x98>
+  30:	11000662 	add	w2, w19, #0x1
+  34:	d2800081 	mov	x1, #0x4                   	// #4
+  38:	93407c42 	sxtw	x2, w2
+  3c:	aa1903e0 	mov	x0, x25
+  40:	94000000 	bl	0 <find_next_bit>
+  44:	aa1703f4 	mov	x20, x23
+	for_each_online_cpu(cpu)
+  48:	b9400301 	ldr	w1, [x24]
+  4c:	2a0003f3 	mov	w19, w0
+  50:	6b00003f 	cmp	w1, w0
+  54:	540000cd 	b.le	6c <zs_unregister_cpu_notifier+0x6c>
+		area = &per_cpu(zs_map_area, cpu);
+  58:	f860dad5 	ldr	x21, [x22, w0, sxtw #3]
+	kfree(area->vm_buf);
+  5c:	f8756a80 	ldr	x0, [x20, x21]
+  60:	94000000 	bl	0 <kfree>
+	area->vm_buf = NULL;
+  64:	f8356a9f 	str	xzr, [x20, x21]
+  68:	17fffff2 	b	30 <zs_unregister_cpu_notifier+0x30>
+	__unregister_cpu_notifier(&zs_cpu_nb);
+  6c:	58000220 	ldr	x0, b0 <zs_unregister_cpu_notifier+0xb0>
+  70:	94000000 	bl	0 <__unregister_cpu_notifier>
+	cpu_notifier_register_done();
+  74:	94000000 	bl	0 <cpu_maps_update_done>
+}
+  78:	f94023f9 	ldr	x25, [sp, #64]
+  7c:	a94153f3 	ldp	x19, x20, [sp, #16]
+  80:	a9425bf5 	ldp	x21, x22, [sp, #32]
+  84:	a94363f7 	ldp	x23, x24, [sp, #48]
+  88:	a8c57bfd 	ldp	x29, x30, [sp], #80
+  8c:	d65f03c0 	ret
+	...
+
+Disassembly of section .init.text:
+
+0000000000000000 <init_module>:
+EXPORT_SYMBOL_GPL(zs_destroy_pool);
+
+static int __init zs_init(void)
+{
+   0:	a9bd7bfd 	stp	x29, x30, [sp, #-48]!
+   4:	910003fd 	mov	x29, sp
+   8:	a9025bf5 	stp	x21, x22, [sp, #32]
+   c:	a90153f3 	stp	x19, x20, [sp, #16]
+	cpu_notifier_register_begin();
+  10:	94000000 	bl	0 <cpu_maps_update_begin>
+	__register_cpu_notifier(&zs_cpu_nb);
+  14:	580004e0 	ldr	x0, b0 <init_module+0xb0>
+	for_each_online_cpu(cpu) {
+  18:	12800013 	mov	w19, #0xffffffff            	// #-1
+	__register_cpu_notifier(&zs_cpu_nb);
+  1c:	94000000 	bl	0 <__register_cpu_notifier>
+  20:	580004d6 	ldr	x22, b8 <init_module+0xb8>
+	for_each_online_cpu(cpu) {
+  24:	580004f5 	ldr	x21, c0 <init_module+0xc0>
+  28:	11000662 	add	w2, w19, #0x1
+  2c:	d2800081 	mov	x1, #0x4                   	// #4
+  30:	93407c42 	sxtw	x2, w2
+  34:	aa1603e0 	mov	x0, x22
+  38:	94000000 	bl	0 <find_next_bit>
+  3c:	aa0003f3 	mov	x19, x0
+  40:	b94002a4 	ldr	w4, [x21]
+		ret = zs_cpu_notifier(NULL, CPU_UP_PREPARE, (void *)(long)cpu);
+  44:	93407c02 	sxtw	x2, w0
+  48:	d2800061 	mov	x1, #0x3                   	// #3
+  4c:	d2800000 	mov	x0, #0x0                   	// #0
+	for_each_online_cpu(cpu) {
+  50:	6b04027f 	cmp	w19, w4
+  54:	540000ca 	b.ge	6c <init_module+0x6c>  // b.tcont
+		ret = zs_cpu_notifier(NULL, CPU_UP_PREPARE, (void *)(long)cpu);
+  58:	94000000 	bl	0 <init_module>
+  5c:	2a0003f4 	mov	w20, w0
+}
+
+/* Restore (negative) errno value from notify return value. */
+static inline int notifier_to_errno(int ret)
+{
+	ret &= ~NOTIFY_STOP_MASK;
+  60:	12107800 	and	w0, w0, #0xffff7fff
+	return ret > NOTIFY_OK ? NOTIFY_OK - ret : 0;
+  64:	7100041f 	cmp	w0, #0x1
+  68:	54fffe0d 	b.le	28 <init_module+0x28>
+	cpu_notifier_register_done();
+  6c:	94000000 	bl	0 <cpu_maps_update_done>
+	ret &= ~NOTIFY_STOP_MASK;
+  70:	12107a94 	and	w20, w20, #0xffff7fff
+	return ret > NOTIFY_OK ? NOTIFY_OK - ret : 0;
+  74:	7100069f 	cmp	w20, #0x1
+  78:	540000ad 	b.le	8c <init_module+0x8c>
+  7c:	52800020 	mov	w0, #0x1                   	// #1
+  80:	4b140014 	sub	w20, w0, w20
+	zs_stat_init();
+
+	return 0;
+
+notifier_fail:
+	zs_unregister_cpu_notifier();
+  84:	94000000 	bl	0 <init_module>
+	zsmalloc_unmount();
+out:
+	return ret;
+  88:	14000005 	b	9c <init_module+0x9c>
+	zs_size_classes = nr;
+  8c:	580001e0 	ldr	x0, c8 <init_module+0xc8>
+  90:	52801fe1 	mov	w1, #0xff                  	// #255
+	return 0;
+  94:	52800014 	mov	w20, #0x0                   	// #0
+	zs_size_classes = nr;
+  98:	b9000001 	str	w1, [x0]
+}
+  9c:	2a1403e0 	mov	w0, w20
+  a0:	a94153f3 	ldp	x19, x20, [sp, #16]
+  a4:	a9425bf5 	ldp	x21, x22, [sp, #32]
+  a8:	a8c37bfd 	ldp	x29, x30, [sp], #48
+  ac:	d65f03c0 	ret
+	...
+
+Disassembly of section .exit.text:
+
+0000000000000000 <cleanup_module>:
+
+static void __exit zs_exit(void)
+{
+   0:	a9bf7bfd 	stp	x29, x30, [sp, #-16]!
+   4:	910003fd 	mov	x29, sp
+#ifdef CONFIG_ZPOOL
+	zpool_unregister_driver(&zs_zpool_driver);
+#endif
+	zsmalloc_unmount();
+	zs_unregister_cpu_notifier();
+   8:	94000000 	bl	0 <cleanup_module>
+
+	zs_stat_exit();
+}
+   c:	a8c17bfd 	ldp	x29, x30, [sp], #16
+  10:	d65f03c0 	ret
