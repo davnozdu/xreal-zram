@@ -53,6 +53,15 @@ if [ -z "$NEW" ]; then
 fi
 echo "new UDC: $NEW"
 
+if [ -n "$NOBIND" ]; then
+	# test only: prove the dwc3 controller probes without moving the gadget,
+	# so the USB2 network (and our ssh) stays exactly where it is
+	echo "NOBIND=1 -> leaving the gadget on $UDC2; dwc3 stays unbound"
+	dmesg | grep -iE "dwc3" | tail -12
+	cat /sys/class/udc/$NEW/state 2>/dev/null
+	exit 0
+fi
+
 # let the vendor service bind it and configure the network by itself
 svc restart usb_gadget_service
 echo "service restart rc=$?"
