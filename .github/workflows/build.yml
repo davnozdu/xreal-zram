@@ -136,9 +136,9 @@ jobs:
           tar xzf dl/iperf3.tar.gz
           cd iperf-3.17.1
           ./configure --host=aarch64-linux-gnu CC=aarch64-linux-gnu-gcc --enable-static --disable-shared \
-            --without-openssl --without-sctp LDFLAGS=-static >/dev/null
+            --without-openssl --without-sctp --enable-static-bin >/dev/null
           make -j"$(nproc)" >/dev/null
-          aarch64-linux-gnu-strip src/iperf3 && file src/iperf3
+          aarch64-linux-gnu-strip src/iperf3 && file src/iperf3 | tee /dev/stderr | grep -q 'statically linked'
 
       - name: Collect
         run: |

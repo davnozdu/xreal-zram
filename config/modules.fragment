@@ -17,7 +17,9 @@ CONFIG_CRYPTO_CRC32_ARM64=m
 
 # --- сеть: TUN (wireguard-go/tailscale/openvpn), UDP-туннель для WireGuard
 CONFIG_TUN=m
-CONFIG_NET_UDP_TUNNEL=m
+# NET_UDP_TUNNEL is invisible (select-only): VXLAN selects it, and with it
+# udp_tunnel.ko + ip6_udp_tunnel.ko that wireguard needs
+CONFIG_VXLAN=m
 
 # --- SMB2/3 клиент
 CONFIG_CIFS=m
@@ -49,7 +51,7 @@ CONFIG_PSTORE_RAM=m
 CONFIG_PSTORE_LZO_COMPRESS=y
 CONFIG_PSTORE_CONSOLE=y
 CONFIG_PSTORE_PMSG=y
-CONFIG_USB_MON=m
+# USB_MON: impossible as a module here - usbcore must be built with the hooks
 
 # --- IIO: триггеры с точным периодом для IMU (свой темп опроса гироскопа)
 CONFIG_IIO_HRTIMER_TRIGGER=m
