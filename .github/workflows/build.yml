@@ -32,12 +32,13 @@ jobs:
         run: |
           set -e
           mkdir -p dl && cd dl
-          get() { [ -s "$2" ] || wget -q --timeout=60 --tries=3 "$1" -O "$2"; }
-          get https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz linux.tar.xz
+          get() { [ -s "$2" ] && return 0; echo "GET $1"; curl -fsSL --retry 5 --retry-delay 5 --connect-timeout 30 "$1" -o "$2" || { rm -f "$2"; return 1; }; }
+          get2() { get "$1" "$3" || get "$2" "$3"; }
+          get2 https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz https://mirrors.edge.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz linux.tar.xz
           get https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz tc.tar.xz
           get https://github.com/WireGuard/wireguard-linux-compat/archive/refs/tags/$WG_COMPAT.tar.gz wgc.tar.gz
           get https://github.com/WireGuard/wireguard-tools/archive/refs/tags/$WG_TOOLS.tar.gz wgt.tar.gz
-          get https://mirrors.edge.kernel.org/pub/linux/utils/net/iproute2/iproute2-$IPROUTE2.tar.xz iproute2.tar.xz
+          get2 https://mirrors.edge.kernel.org/pub/linux/utils/net/iproute2/iproute2-$IPROUTE2.tar.xz https://github.com/iproute2/iproute2/archive/refs/tags/v$IPROUTE2.tar.gz iproute2.tar.xz
           ls -l
 
       - name: Cross toolchain (gcc 7.5.0 nolibc aarch64, same as vendor)
