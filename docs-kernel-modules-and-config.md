@@ -286,3 +286,29 @@ NO_HZ_FULL, STACKPROTECTOR выключены). Наши смещения пол
 list_head, group_leader == task, cred == real_cred). После этого — одна строка в патче
 и полный зелёный гейт. До этого момента модули, использующие поля после pid (cred,
 comm, signal, files, fs), считать небезопасными. zram/lzo/zsmalloc к ним не обращаются.
+
+### 12.1 Решено (2026-12-08, вечер)
+
+`tlayout.ko` на живом ядре (самоуказатели и метки времени процесса insmod) показал:
+вендор вставил **два u64 сразу после `real_start_time`** (метка времени в нс и длительность
+в нс). До них раскладка = ваниль + THREAD_INFO_IN_TASK, после них = ваниль + 16.
+Патч добавляет `__vendor_ts`, `__vendor_dur`; `abigate.ko` проверяет 14 смещений при
+сборке и на живом ядре: **PASS** (comm/pid/cpu/mm/preempt_count). Обход «current вне
+горячих путей» больше не нужен. Сборка CI ветки `kmods-abi` зелёная: 60 модулей +
+статические `wg`, `ip`, `iperf3`.
+
+## 13. USB 3.0: что есть в железе и почему не включается
+
+- Гаджет сейчас на **dwc2** (`8080000.usb`, только USB 2.0 HS). В DT есть **dwc3**
+  (`/soc/artosyn_dwc3@0809f000/dwc3@08100000`, super-speed, otg, `status=disabled`),
+  такты USB3 включены, PHY живы. dwc2 и dwc3 делят USB2 PHY `0A114000`, USB3 идёт через
+  комбо-PHY `typec_combophy@0a0b0000` (USB3/DP).
+- Очки объявляют DP alt mode с `vdo=0x405` (DT `aw35615/connector/altmodes`):
+  **только pin assignment C** (4 линии DP). И Mac, и OnePlus входят в DP на 2.4 с
+  загрузки (до userspace), отказ от видео в UI телефона линии не освобождает.
+- Mac на Exit Mode ответил NAK; Attention с «USB configuration request» (`dpattn.ko`)
+  привёл к перезагрузке очков (лога нет — перед такими опытами грузить pstore/ramoops).
+- Вывод: USB3 (или DP 2 линии + USB3, pin D = vdo 0x0c05) возможен только если очки
+  с загрузки объявляют иной vdo, то есть правка DT в boot-образе. Готово к моменту, когда
+  линии свободны: `usb3en.ko` (включение dwc3, отчёт mode=0) и `scripts/usb3-try.sh`
+  (перенос гаджета с откатом на dwc2 / ребут).
