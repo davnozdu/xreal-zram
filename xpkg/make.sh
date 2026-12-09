@@ -10,7 +10,8 @@ mkdir -p "$P/pkg" "$P/kmods/bin"
 echo kmods > "$P/pkg/ID"; echo "$VER" > "$P/pkg/VERSION"
 cp "$HERE/xpkg/postinst.sh" "$P/pkg/postinst.sh"; : > "$P/pkg/conffiles"
 for f in "$D"/kmods/*.ko; do
-    case "$(basename "$f")" in tlayout.ko) continue ;; esac
+    # debug probes stay out: dpattn rebooted the glasses with a Mac; usb3en, u3rst, altvdo, altdev poke the USB PHY
+    case "$(basename "$f")" in tlayout.ko|dpattn.ko|usb3en.ko|u3rst.ko|altvdo.ko|altdev.ko) continue ;; esac
     install -m 644 "$f" "$P/kmods/"
 done
 install -m 644 "$D/kmods/deps.txt" "$D/kmods/build.config" "$P/kmods/"
