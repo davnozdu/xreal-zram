@@ -14,10 +14,12 @@ if [ -e $K/.booting ]; then
 	echo "$(date) previous boot died while loading modules -> disabled" >> $LOG
 	exit 0
 fi
-touch $K/.booting; sync
 exec >> $LOG 2>&1
 echo "== $(date) boot"
 sleep 15
+# the crash guard covers the module loads only: a power cut during the wait above
+# (phone brown-out while booting) must not switch the loader off
+touch $K/.booting; sync
 # refuse to load anything if the kernel ABI does not match
 /sbin/insmod $K/abigate.ko 2>/dev/null
 dmesg | grep -q "abigate: PASS" || { echo "abigate FAIL -> nothing loaded"; rm -f $K/.booting; exit 1; }
