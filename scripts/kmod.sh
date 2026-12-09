@@ -26,6 +26,9 @@ load_one() {
 	m=$1
 	loaded "$m" && return 0
 	deps=$(awk -v m="$m" '$1==m {print $2}' "$KM/deps.txt" | tr , ' ')
+	# crypto the module asks for at run time (request_module; no modprobe on the glasses):
+	# cifs needs md4 + arc4 for NTLM and cmac for SMB3 signing, or every login fails (-13)
+	case "$m" in cifs) deps="$deps md4 arc4 cmac" ;; esac
 	for d in $deps; do load_one "$d" || return 1; done
 	[ -f "$KM/$m.ko" ] || { echo "kmod: нет $KM/$m.ko" >&2; return 1; }
 	/sbin/insmod "$KM/$m.ko" $(params "$m") || { echo "kmod: insmod $m не удался" >&2; return 1; }
